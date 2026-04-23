@@ -1,0 +1,53 @@
+; Engine configuration file.
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format documentation: https://docs.godotengine.org/en/stable/tutorials/editor/project_settings.html
+
+config_version=5
+
+[application]
+
+config/name="Shadowheld"
+config/description="Dark-fantasy idle roguelite — Android first."
+config/version="0.1.0-m0"
+run/main_scene="res://scenes/bootstrap.tscn"
+config/features=PackedStringArray("4.3", "GL Compatibility")
+config/icon="res://icon.svg"
+boot_splash/show_image=false
+
+[autoload]
+
+; Ordering matters — later autoloads can resolve earlier ones during _ready.
+EventBus="*res://scripts/core/event_bus.gd"
+Balance="*res://scripts/core/balance.gd"
+SaveSystem="*res://scripts/save/save_system.gd"
+CurrencyWallet="*res://scripts/economy/currency_wallet.gd"
+SceneRouter="*res://scripts/bootstrap/scene_router.gd"
+
+[display]
+
+window/size/viewport_width=1080
+window/size/viewport_height=1920
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/handheld/orientation=1
+window/size/resizable=true
+
+[input]
+
+ui_accept={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":4194309,"key_label":0,"unicode":0,"location":0,"echo":false,"script":null)]
+}
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/canvas_textures/default_texture_filter=0
+environment/defaults/default_clear_color=Color(0.055, 0.047, 0.074, 1)
+
+[dotnet]
+
+project/assembly_name="Shadowheld"
