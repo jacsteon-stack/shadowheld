@@ -1,0 +1,48 @@
+# Godot
+.godot/
+.import/
+export.cfg
+export_credentials.cfg
+*.translation
+
+# Android export
+android/build/
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# Editor / IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Builds
+builds/
+dist/
+
+# Logs / crashes
+logs/
+*.log
+
+# Godot editor temp
+*.tmp
+*.tmp.*
+
+# Mono/.NET leftovers (in case the user ever toggles)
+.mono/
+bin/
+obj/
+*.csproj
+*.sln
+*.user
+
+# Optional addons that are typically installed per-dev (GUT etc.)
+# Uncomment if you install GUT as a local clone rather than vendoring
+# addons/gut/
