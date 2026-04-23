@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="TalentNodeData" load_steps=2 format=3 uid="uid://ctalentexample000000001"]
+
+[ext_resource type="Script" path="res://scripts/data/talent_node_data.gd" id="1_talent"]
+
+[resource]
+script = ExtResource("1_talent")
+id = "talent_example_offense_1"
+branch = 0
+prerequisites = Array[Resource]([])
+effect_description = "+5% damage"
+essence_cost = 1

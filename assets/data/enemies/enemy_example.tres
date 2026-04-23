@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=2 format=3 uid="uid://cenemyexample0000000001"]
+
+[ext_resource type="Script" path="res://scripts/data/enemy_data.gd" id="1_enemy"]
+
+[resource]
+script = ExtResource("1_enemy")
+id = "enemy_example_skeleton"
+display_name = "Rotting Skeleton"
+base_hp = 20
+base_damage = 3
+move_speed = 1.2
+xp_reward = 2
+gold_reward = 1

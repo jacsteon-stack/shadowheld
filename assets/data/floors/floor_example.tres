@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="FloorData" load_steps=3 format=3 uid="uid://cfloorexample0000000001"]
+
+[ext_resource type="Script" path="res://scripts/data/floor_data.gd" id="1_floor"]
+[ext_resource type="Resource" path="res://assets/data/waves/wave_example.tres" id="2_wave"]
+
+[resource]
+script = ExtResource("1_floor")
+floor_number = 1
+waves = Array[Resource]([ExtResource("2_wave")])
+modifier_pool = PackedStringArray("modifier_reflect_5", "modifier_fire_damage_plus_20")

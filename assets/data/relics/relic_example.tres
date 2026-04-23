@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="RelicData" load_steps=2 format=3 uid="uid://crelicexample0000000001"]
+
+[ext_resource type="Script" path="res://scripts/data/relic_data.gd" id="1_relic"]
+
+[resource]
+script = ExtResource("1_relic")
+id = "relic_example_first_blood"
+display_name = "Token of First Blood"
+effect_description = "+10% damage on the first attack of every wave."
+unlock_condition = "Clear Floor 1 with any class."
