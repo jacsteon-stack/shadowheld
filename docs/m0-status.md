@@ -36,26 +36,48 @@ The plan doc was rewritten for Godot (see §4 of `shadowheld-framework-and-build
 
 8. **Added `GoldReward` field to `EnemyData`.** Same deviation as the Unity build — the wallet needs a concrete gold value to credit on kill. Falls back to `Balance.config.stub_gold_per_kill` when zero.
 
-## Not yet executed / deferred
+## Verified — 2026-05-04 (Godot 4.6.2 stable, Fedora)
 
-- **Godot never opened on this host.** The authoring host had no Godot install, so the following M0 checklist items are **written but not verified**:
-  - Project opens in Godot 4.x with zero errors in the Output/Debugger.
-  - Every GDScript file parses clean (no unresolved `class_name`, no shadowed globals).
-  - Every `.tres` file deserialises into its declared Resource subclass.
-  - `godot --headless --path . tests/test_runner.tscn` exits zero.
-  - Bootstrap → MainMenu → Run → MainMenu round-trip works in the editor and in an exported APK.
-  - Save file appears under `user://` (Android: app data dir) after first boot and survives relaunch.
-  - Android APK builds via `godot --headless --path . --export-debug "Android" builds/android/shadowheld-m0-debug.apk`.
+- Project boots headless with **zero errors** after `.godot/` cache is generated. `godot --headless --path . --quit-after N` runs clean.
+- All 30 unit tests pass: `godot --headless --path . tests/test_runner.tscn` → `Failures: 0`, exit 0.
+- All 9 `.tres` files deserialise into their declared Resource subclass: `godot --headless --path . --script tests/verify_tres.gd` → all OK.
+- Full Bootstrap → MainMenu → Run → MainMenu scene flow drives end-to-end, with every expected EventBus signal firing in order: `godot --headless --path . --script tests/integration_scene_flow.gd`.
+- Save round-trip survives a real process restart through `user://`: `… --script tests/integration_save_roundtrip.gd -- write` then `… -- read` confirms 500 gold persists across two distinct invocations.
 
-  First engineer on the project runs Godot, opens this directory, and works through the checklist in `continue-m0-prompt.md`.
+Two real fixes were needed during verification:
 
-- **No debug keystore generated.** Godot will auto-create one on first export; commit or keep local per team policy.
+1. `SaveSystem.start_auto_save()` called `Engine.get_main_loop().has_node(...)` — `SceneTree` has no `has_node`. Replaced with `(Engine.get_main_loop() as SceneTree).root.has_node("Balance")`.
+2. `tests/test_scene_router.test_save_system_current_is_hydrated_on_boot` was order-dependent — earlier suites mutate `SaveSystem.current`. Now resets to a fresh save root inside the test itself.
 
-- **No Android SDK path configured.** Per-machine setting in Editor Settings → Export → Android. Not versionable.
+Two new headless integration scripts were added so future contributors can re-run the verification without the editor:
+
+- `tests/verify_tres.gd` — Resource-load smoke for every authored `.tres`.
+- `tests/integration_scene_flow.gd` — drives Bootstrap → MainMenu → Run → MainMenu and asserts the EventBus log.
+- `tests/integration_save_roundtrip.gd` — `-- write` then `-- read` proves disk persistence across a process restart.
+
+## Not yet executed / blocked on Android prereqs
+
+The remaining checklist items require a one-time host setup that wasn't done in this session:
+
+- **Android APK build** (`--export-debug "Android" builds/android/shadowheld-m0-debug.apk`). Currently fails: no Java JDK installed, no Android SDK path configured in Editor Settings, no Godot Android export templates downloaded.
+- **APK install + on-device smoke test.** Requires `adb` (`android-tools` package) and a physical device with USB debugging.
+
+To unblock these, the next engineer needs to:
+
+```bash
+sudo dnf install java-17-openjdk-devel android-tools
+# Install Android command-line tools / SDK and point Godot at it via
+#   Editor Settings → Export → Android → Android SDK Path
+# Editor → Manage Export Templates → Download and Install (matching the editor's exact 4.6.2 version)
+# Auto-create debug keystore:
+keytool -genkey -v -keystore ~/.android/debug.keystore -alias androiddebugkey -keyalg RSA -validity 10000
+```
+
+Then the export-debug + adb install + device smoke can run.
 
 - **No URP/2D lighting assets.** Pure `ColorRect` placeholder backgrounds in the scenes; real CanvasModulate / Light2D work is M1+.
 
-- **No CI.** Fedora runner with `godot --headless` is trivial to set up later; add it when the suite grows or a second contributor joins.
+- **No CI.** Fedora runner with `godot --headless` is trivial to set up now that all three integration scripts exist; add when the suite grows or a second contributor joins.
 
 ## Recommended next step
 
