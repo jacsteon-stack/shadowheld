@@ -54,8 +54,8 @@ func _setup_auto_save_timer() -> void:
 ## we know the configured interval.
 func start_auto_save() -> void:
 	var interval: float = 60.0
-	if Engine.has_singleton("Balance") or Engine.get_main_loop().has_node("/root/Balance"):
-		# Balance autoload available — use configured interval.
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree and tree.root.has_node("Balance"):
 		interval = Balance.config.auto_save_interval_seconds
 	_auto_save_timer.wait_time = maxf(1.0, interval)
 	_auto_save_timer.start()
