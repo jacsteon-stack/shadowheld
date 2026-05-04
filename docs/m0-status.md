@@ -43,37 +43,85 @@ The plan doc was rewritten for Godot (see §4 of `shadowheld-framework-and-build
 - All 9 `.tres` files deserialise into their declared Resource subclass: `godot --headless --path . --script tests/verify_tres.gd` → all OK.
 - Full Bootstrap → MainMenu → Run → MainMenu scene flow drives end-to-end, with every expected EventBus signal firing in order: `godot --headless --path . --script tests/integration_scene_flow.gd`.
 - Save round-trip survives a real process restart through `user://`: `… --script tests/integration_save_roundtrip.gd -- write` then `… -- read` confirms 500 gold persists across two distinct invocations.
+- **Debug APK builds** to `builds/android/shadowheld-m0-debug.apk` — 78 MB, package `com.shadowheld.game`, target SDK 34, version 0.1.0-m0, signed with v2 scheme.
 
-Two real fixes were needed during verification:
+Real fixes during verification:
 
 1. `SaveSystem.start_auto_save()` called `Engine.get_main_loop().has_node(...)` — `SceneTree` has no `has_node`. Replaced with `(Engine.get_main_loop() as SceneTree).root.has_node("Balance")`.
 2. `tests/test_scene_router.test_save_system_current_is_hydrated_on_boot` was order-dependent — earlier suites mutate `SaveSystem.current`. Now resets to a fresh save root inside the test itself.
+3. `project.godot` now sets `rendering/textures/vram_compression/import_etc2_astc=true`. Without it, `ResourceImporterTextureSettings::should_import_etc2_astc()` returns false on Linux desktops, and the Android export validator silently rejects the build with an empty error message.
+4. `export_presets.cfg`: `gradle_build/use_gradle_build=true`, explicit `gradle_build/min_sdk=24`/`target_sdk=34`. The `keystore/debug` triplet is left empty in the preset — Godot's signing code falls back to the per-machine values in `editor_settings-4.6.tres` (`export/android/debug_keystore` + `_pass`). All three preset fields must be empty (or all three filled) — a half-filled triplet trips a misleading validator error.
 
-Two new headless integration scripts were added so future contributors can re-run the verification without the editor:
+New headless integration scripts so the verification is repeatable and CI-friendly:
 
 - `tests/verify_tres.gd` — Resource-load smoke for every authored `.tres`.
 - `tests/integration_scene_flow.gd` — drives Bootstrap → MainMenu → Run → MainMenu and asserts the EventBus log.
 - `tests/integration_save_roundtrip.gd` — `-- write` then `-- read` proves disk persistence across a process restart.
 
-## Not yet executed / blocked on Android prereqs
+## Android build setup (one-time per machine)
 
-The remaining checklist items require a one-time host setup that wasn't done in this session:
-
-- **Android APK build** (`--export-debug "Android" builds/android/shadowheld-m0-debug.apk`). Currently fails: no Java JDK installed, no Android SDK path configured in Editor Settings, no Godot Android export templates downloaded.
-- **APK install + on-device smoke test.** Requires `adb` (`android-tools` package) and a physical device with USB debugging.
-
-To unblock these, the next engineer needs to:
+Setup that worked on Fedora 43 with no sudo (system Java was 25, which Gradle 8.11 rejects):
 
 ```bash
-sudo dnf install java-17-openjdk-devel android-tools
-# Install Android command-line tools / SDK and point Godot at it via
-#   Editor Settings → Export → Android → Android SDK Path
-# Editor → Manage Export Templates → Download and Install (matching the editor's exact 4.6.2 version)
-# Auto-create debug keystore:
-keytool -genkey -v -keystore ~/.android/debug.keystore -alias androiddebugkey -keyalg RSA -validity 10000
+# 1. Android SDK command-line tools
+mkdir -p ~/Android/Sdk/cmdline-tools
+cd /tmp && curl -L -o cmdline-tools.zip \
+  https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+unzip cmdline-tools.zip && mv cmdline-tools ~/Android/Sdk/cmdline-tools/latest
+
+# 2. Required SDK packages (~500 MB)
+export ANDROID_HOME=$HOME/Android/Sdk
+export PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$PATH
+yes | sdkmanager --licenses
+sdkmanager "platform-tools" "build-tools;34.0.0" "platforms;android-34"
+
+# 3. Godot 4.6.2 export templates (~1.3 GB)
+mkdir -p ~/.local/share/godot/export_templates
+cd ~/.local/share/godot/export_templates
+curl -L -o templates.tpz \
+  https://github.com/godotengine/godot-builds/releases/download/4.6.2-stable/Godot_v4.6.2-stable_export_templates.tpz
+unzip templates.tpz && mv templates 4.6.2.stable && rm templates.tpz
+
+# 4. Portable Temurin JDK 17 (Gradle 8.11 doesn't support newer JDKs; ~190 MB)
+mkdir -p ~/.local/jvm
+cd ~/.local/jvm
+curl -L -o jdk17.tar.gz \
+  'https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.13%2B11/OpenJDK17U-jdk_x64_linux_hotspot_17.0.13_11.tar.gz'
+tar -xzf jdk17.tar.gz && rm jdk17.tar.gz
+
+# 5. Generate the debug keystore
+mkdir -p ~/.local/share/godot/keystores
+keytool -genkey -v -keystore ~/.local/share/godot/keystores/debug.keystore \
+  -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
+  -storepass android -keypass android -dname "CN=Android Debug,O=Android,C=US"
+
+# 6. Tell Godot where everything lives — open the editor once so it writes the
+#    settings file, then patch in the paths:
+sed -i \
+  -e 's|^export/android/java_sdk_path = .*|export/android/java_sdk_path = "/home/'$USER'/.local/jvm/jdk-17.0.13+11"|' \
+  -e 's|^export/android/android_sdk_path = .*|export/android/android_sdk_path = "/home/'$USER'/Android/Sdk"|' \
+  -e 's|^export/android/debug_keystore = .*|export/android/debug_keystore = "/home/'$USER'/.local/share/godot/keystores/debug.keystore"|' \
+  -e 's|^export/android/debug_keystore_pass = .*|export/android/debug_keystore_pass = "android"|' \
+  ~/.config/godot/editor_settings-4.6.tres
+
+# 7. Per-project: install the Android Gradle build template into android/
+#    The android/ folder is gitignored — every dev does this once.
+mkdir -p android/build && cd android/build
+unzip -q ~/.local/share/godot/export_templates/4.6.2.stable/android_source.zip
+cd .. && touch .gdignore && echo "4.6.2.stable" > .build_version
+
+# 8. Build the APK
+cd <project_root>
+export ANDROID_HOME=$HOME/Android/Sdk
+export JAVA_HOME=$HOME/.local/jvm/jdk-17.0.13+11
+godot --headless --path . --export-debug "Android" builds/android/shadowheld-m0-debug.apk
 ```
 
-Then the export-debug + adb install + device smoke can run.
+If `dnf` access is available, replace step 4 with `sudo dnf install java-17-openjdk-devel` and skip the JDK 17 download — but the `export/android/java_sdk_path` path then points at `/usr/lib/jvm/java-17-openjdk` instead.
+
+## Still pending
+
+- **APK install + on-device smoke test.** Needs a physical Android device with USB debugging enabled; no device was attached during this session. Once attached: `adb install -r builds/android/shadowheld-m0-debug.apk`, launch, confirm Bootstrap → MainMenu → Run → MainMenu and that `slot_a.sav` lands in `/data/data/com.shadowheld.game/files/`.
 
 - **No URP/2D lighting assets.** Pure `ColorRect` placeholder backgrounds in the scenes; real CanvasModulate / Light2D work is M1+.
 
