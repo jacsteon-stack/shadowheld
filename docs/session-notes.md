@@ -83,3 +83,45 @@ Open `docs/continue-m0-prompt.md` and feed it to the next agent. It's self-conta
 ### Related — Unity version
 
 Archived at `../Game-Unity-archive/` for reference. Same architectural decisions (EventBus, dual-slot save, CurrencyWallet, data as authored assets) — just in C#/MonoBehaviour/ScriptableObject instead of GDScript/Node/Resource. Tests, SaveMigrator logic, and BalanceConfig field list all ported directly.
+
+---
+
+## 2026-06-08 — M1 combat prototype: design + plan done, build in progress (paused)
+
+Working on branch **`feat/m1-combat-prototype`** (NOT merged to `main`). M0 stays verified/complete.
+
+### What this session produced
+
+1. **Brainstormed + locked the M1 design** (via the superpowers brainstorming flow, with a browser visual companion for the perspective/HUD calls). Key decisions:
+   - **Perspective:** centered arena (horde/survivor — swarm closes in), diverging from the plan's old side-scrolling default.
+   - **Hero:** stationary ranged turret, auto-fires at nearest enemy.
+   - **Interactivity:** auto-attack + **one** manual active ability ("Nova", tap = damage-all + cooldown).
+   - **Architecture:** hybrid — idiomatic `Node2D` entities, but the whole fight is a deterministic `tick(delta)` sim with **manual circle-distance collision** (no physics `Area2D`), and numeric rules live in pure headlessly-tested helpers.
+   - **HUD:** "Option A" (HP top-left, wave top-center, Nova bottom-center) **plus a top-right gold ticker**.
+   - **Deferred (M7):** customizable/movable HUD (drag-place, per-element scale/opacity, handedness presets, layout persisted in save). Recorded in spec §18 + mirrored next to M7 in the build plan. M1 only builds the forward-compat HUD structuring.
+
+2. **Spec** committed: `docs/superpowers/specs/2026-06-08-m1-combat-prototype-design.md` (approved by Jackson).
+
+3. **Implementation plan** committed: `docs/superpowers/plans/2026-06-08-m1-combat-prototype.md` — **17 TDD tasks**, each with complete GDScript, exact `godot --headless` commands, and expected output. This is the source of truth for the remaining build.
+
+4. **Executing via subagent-driven development** (fresh subagent per task + spec review + code-quality review). Progress so far:
+   - **Tasks 1–6 implemented and committed; suite green at 59 tests, 0 failures.**
+     - T1 CombatMath, T2 Targeting, T3 WaveTable, T4 WaveSpawner (pure helpers)
+     - T5 EventBus combat signals (`wave_started`, `wave_cleared`, `player_health_changed`)
+     - T6 BalanceConfig M1 knobs (`m1_*` block + `m1_validate()`)
+   - T1 passed both reviews (spec ✅ + quality ✅; two boundary tests added). **T2 spec-reviewed ✅ but its code-quality review and the T3–T6 reviews were not all confirmed in-session** — re-run those, or rely on the final whole-branch review (plan Task 18) to catch anything.
+
+### How to resume (next session)
+
+1. `cd OUTPUTS/Game-Godot`, confirm branch `feat/m1-combat-prototype`, run `godot --headless --path . tests/test_runner.tscn` → expect `Failures: 0`.
+2. Open the plan `docs/superpowers/plans/2026-06-08-m1-combat-prototype.md` and continue **subagent-driven execution from Task 7** (DamageNumber) through Task 17. Each task's full text + code is in the plan — hand it to the implementer subagent verbatim; don't make the subagent re-read the file.
+3. Then plan Task 18 (final whole-branch code review) and Task 19 (finish the branch → merge/PR per `superpowers:finishing-a-development-branch`).
+
+### Two Godot gotchas that bit us (carry forward to every new-script task)
+
+- **Class cache:** a new `class_name` script must be in Godot's **gitignored** `.godot/global_script_class_cache.cfg` for the headless runner to resolve it. If a test run fails with "Identifier '<Class>' not declared", run `godot --headless --path . --import` once to regenerate caches, then re-run tests. Never commit `.godot/`.
+- **`.uid` sidecars:** this repo **tracks** `*.uid` files next to scripts (M0 did this deliberately). Commit each new script's `.uid` alongside it; otherwise they linger untracked.
+
+### Still pending from M0 (unchanged)
+
+On-device APK smoke test still needs a physical Android phone attached — not done. M1 is verified headless + in-editor only, same as M0.
