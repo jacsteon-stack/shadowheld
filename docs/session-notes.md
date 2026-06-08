@@ -125,3 +125,38 @@ Working on branch **`feat/m1-combat-prototype`** (NOT merged to `main`). M0 stay
 ### Still pending from M0 (unchanged)
 
 On-device APK smoke test still needs a physical Android phone attached — not done. M1 is verified headless + in-editor only, same as M0.
+
+---
+
+## 2026-06-08 (session 2) — M1 build: Tasks 7–11 landed, paused mid-Task-11 review
+
+Branch **`feat/m1-combat-prototype`** (NOT merged). HEAD = `8be9120`. **Suite green: 75 tests, 0 failures, exit 0.** Working tree clean (only untracked `.claude/`, which must NEVER be committed).
+
+### Progress this session (Tasks 7–11 — all implemented & committed)
+
+| Task | Commit | What | Review status |
+|---|---|---|---|
+| 7 DamageNumber | `a0359c1` | pooled floating combat text | Built by a prior session; verified plan-identical + 62/62 green directly this session ✅ |
+| 8 Projectile | `84d2ecc` | pooled straight-line projectile | Combined spec+quality review ✅ APPROVED |
+| 9 Enemy | `251af47` | pooled swarm enemy (move/damage/contact-timer) | Combined spec+quality review ✅ APPROVED |
+| 10 Hero | `a2c381c` | stationary ranged turret (fire timer/HP/death→bus) | Combined spec+quality review ✅ APPROVED |
+| 11 CombatArena | `8be9120` | tick-based fight orchestrator + pooling + win/lose state machine | **IMPLEMENTED & COMMITTED, but the two-stage review was NOT run before pausing** |
+
+### ⚠️ FIRST thing to do on pickup
+
+**Run Task 11 (CombatArena) review before starting Task 12.** Per method, Arena/HUD/controller/integration get *separate* spec-compliance and code-quality reviewers (not combined). CombatArena (`scripts/gameplay/combat_arena.gd`, 235 lines, committed verbatim from the plan) has **no unit test by design** — it needs a live scene tree and is fully exercised by `tests/integration_combat.gd` (Task 16). So the review is a code read against plan Task 11 + confirm the suite is still 75/0. The behaviour gets proven in Task 16.
+
+### Then continue subagent-driven execution from Task 12 → 17
+
+Order, all in the plan with full code: **12 Combat HUD** (`scripts/ui/combat_hud.gd`) → **13 run_controller** (`scripts/gameplay/run_controller.gd`; also `git rm scripts/ui/run_scene_controller.gd` + its `.uid`) → **14 rebuild `scenes/run.tscn`** → **15 update `tests/integration_scene_flow.gd`** → **16 `tests/integration_combat.gd`** (win+lose, the real proof of the arena) → **17 verification + docs**. Then: final whole-branch code review → `superpowers:finishing-a-development-branch` (merge/PR).
+
+Method reminders: one fresh **sonnet** implementer subagent per task, fed the plan's task text verbatim (don't make it re-read the file). Combined review fine for trivial tasks; **separate spec + quality reviewers for HUD (12), controller (13), and the integration tasks (15, 16)**. Commit per task; `git add` the `.gd` **and** its `.gd.uid`.
+
+### NEW gotcha found this session (carry forward)
+
+- **`godot --headless --path . --check-only <file>` HANGS** on this Godot 4.6.2 build (times out → exit 124). The plan's Task 11/12/13/14 "verify it parses" steps say to use `--check-only` — **don't**. Instead: run `godot --headless --path . --import` (exit 0, regenerates the class cache) and then the full suite / boot to confirm a new script parses and resolves. This is how Tasks 7–11 were verified.
+- (Still true) New `class_name` scripts won't resolve until `--import` is run once; repo **tracks** `.uid` sidecars — `git add` them; never commit `.godot/`, `builds/`, or `.claude/`; TAB indent, strict static typing, Conventional Commits.
+
+### Backstop on early-task reviews
+
+Tasks 1–6 reviews were not all confirmed in earlier sessions (see the section above). The **final whole-branch code review** (after Task 17, before finishing) is the catch-all for anything in T1–T6 and the unreviewed parts — don't skip it.
