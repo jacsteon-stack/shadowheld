@@ -35,6 +35,13 @@ signal enemy_killed(enemy: EnemyData, wave_number: int)
 signal run_started
 signal run_ended(died: bool)
 
+## Combat wave lifecycle (M1). `total_waves` lets the HUD render a tracker.
+signal wave_started(wave_number: int, total_waves: int)
+signal wave_cleared(wave_number: int)
+
+## Hero HP changed (M1). Drives the combat HUD health bar.
+signal player_health_changed(current: int, max: int)
+
 ## Scene transition requests. SceneRouter autoload listens and performs the load.
 ## Direct calls to `get_tree().change_scene_to_file()` outside SceneRouter are forbidden.
 signal scene_transition_requested(scene_path: String)
