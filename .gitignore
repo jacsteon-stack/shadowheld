@@ -48,3 +48,6 @@ obj/
 # Optional addons that are typically installed per-dev (GUT etc.)
 # Uncomment if you install GUT as a local clone rather than vendoring
 # addons/gut/
+
+# Brainstorming visual companion mockups
+.superpowers/
