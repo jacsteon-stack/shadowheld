@@ -11,7 +11,8 @@ static func apply_damage(current_hp: int, damage: int) -> int:
 	return maxi(0, current_hp - maxi(0, damage))
 
 
-## True if `damage` would reduce `current_hp` to 0 or below.
+## True if `damage` would reduce `current_hp` to 0 or below. Callers should only
+## query lethality for live targets (current_hp > 0).
 static func is_lethal(current_hp: int, damage: int) -> bool:
 	return damage >= current_hp
 

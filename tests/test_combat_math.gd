@@ -29,3 +29,12 @@ func test_circles_overlap_true_when_within_sum_of_radii() -> void:
 
 func test_circles_overlap_false_when_apart() -> void:
 	assert_false(CombatMath.circles_overlap(Vector2(0, 0), 5.0, Vector2(100, 0), 5.0))
+
+
+func test_circles_overlap_true_when_touching_at_boundary() -> void:
+	# distance == 10 == sum of radii (5+5); <= means touch counts as overlap
+	assert_true(CombatMath.circles_overlap(Vector2(0, 0), 5.0, Vector2(10, 0), 5.0))
+
+
+func test_apply_damage_zero_is_identity() -> void:
+	assert_eq(10, CombatMath.apply_damage(10, 0))
