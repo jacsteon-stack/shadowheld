@@ -269,6 +269,13 @@ All tuning constants live in a `BalanceConfig` resource (`res://assets/config/ba
 
 **Rough total**: ~9 months solo full-time to global launch. Realistically 12–18 months with a day job.
 
+> **Accessibility backlog (M7) — customizable HUD.** Let players drag-place HUD elements and adjust
+> per-element scale and opacity, with left/right-handed presets and reset-to-default; the chosen
+> layout persists in the save. Goal: one-thumb comfort and accessibility for both handedness and
+> motor/low-vision needs. Build HUD elements from M1 onward as independent, config-positioned nodes so
+> this lands as a settings layer later, not a rewrite. Full note: M1 combat spec §18
+> (`docs/superpowers/specs/2026-06-08-m1-combat-prototype-design.md`).
+
 ---
 
 ## 8. LiveOps Foundations (build in from day one, not retrofitted)

@@ -140,6 +140,14 @@ All entities are placeholder shapes (ColorRect / simple draw); art is M5/M7.
 - **Mid-field (optional):** small "N left" enemies-remaining pill.
 - **Bottom-center:** large Nova button with radial cooldown sweep (either-thumb reachable).
 
+**Forward-compatibility (build for it, don't build it).** Construct each HUD element (HP bar, wave
+tracker, gold ticker, enemies-left pill, Nova button) as an independent, individually-addressable
+node that reads its position/anchor, scale, and `modulate` (opacity) from a small layout dictionary
+rather than from literals scattered through the build code. M1 ships a single hardcoded default
+layout — but this structuring means the deferred **customizable HUD** feature (§18) later becomes
+"feed a different dictionary + attach drag handles," not a HUD rewrite. This is a ~zero-cost
+structural choice for M1; it is **not** the feature itself, which stays out of scope (§15).
+
 ## 9. EventBus changes
 
 Reused (no change): `enemy_killed`, `run_started`, `run_ended(died)`, `scene_transition_requested`,
@@ -242,6 +250,8 @@ Follows M0's precedent (`tests/integration_scene_flow.gd`, `tests/integration_sa
 - Gear / talents / essence → M3; idle/offline → M4
 - Save-schema change / mid-run resume
 - More than one active ability
+- Customizable / movable HUD (drag-place elements, per-element scale & opacity, left/right-handed
+  presets) → M7 (see §18); M1 only builds the forward-compat structuring described in §8
 - On-device test (stays the same pending item as M0; M1 verified headless + in-editor)
 
 ## 16. First-pass tuning — known unknowns
@@ -261,3 +271,21 @@ M1 acceptance criterion.
 | Clears 5 waves → menu | §5 victory + §7 |
 | Dies → menu | §4.1 death + §7 |
 | (Verifiable without a device) | §13 `integration_combat.gd` |
+
+## 18. Deferred feature note — customizable HUD (target: M7)
+
+Captured here so it survives this spec being archived; also mirrored in
+`shadowheld-framework-and-build-plan.md` next to the M7 milestone.
+
+- **What.** Let players reposition HUD elements by dragging them anywhere on screen, with per-element
+  **scale** and **opacity** sliders, **reset-to-default**, and ideally **left/right-handed presets**.
+- **Why.** Comfort and accessibility — right- vs left-handed thumb reach, larger/smaller targets for
+  motor or low-vision needs, and plain personal preference. An auto-battler is half-watched and
+  one-thumb-operated, so reach ergonomics carry more weight here than in most genres.
+- **Scope when built.** An edit/customize mode (settings entry or long-press) exposing per-element
+  drag handles + scale slider + opacity slider, snapping/safe-area guides, handedness presets, reset,
+  and **persistence of the chosen layout in `SaveData`** (new save field → `CURRENT_SCHEMA_VERSION`
+  bump + migrator entry + test, per `CONTRIBUTING.md`).
+- **Where it fits.** **M7** (Polish + balance → UI polish + accessibility). Not M1–M6.
+- **M1 enabler.** Only the §8 forward-compatibility structuring (independent, dictionary-positioned
+  HUD elements with their own scale/opacity). No other M1 work; the feature itself is out of scope (§15).
