@@ -82,6 +82,7 @@ func m1_validate() -> void:
 	m1_hero_damage = maxi(0, m1_hero_damage)
 	m1_hero_fire_interval = maxf(0.05, m1_hero_fire_interval)
 	m1_nova_cooldown = maxf(0.5, m1_nova_cooldown)
+	m1_nova_damage = maxi(0, m1_nova_damage)
 	m1_enemy_hp_growth = maxf(1.0, m1_enemy_hp_growth)
 	m1_enemy_contact_interval = maxf(0.05, m1_enemy_contact_interval)
 	m1_wave_count = maxi(1, m1_wave_count)
@@ -89,3 +90,4 @@ func m1_validate() -> void:
 	m1_enemy_count_step = maxi(0, m1_enemy_count_step)
 	m1_spawn_interval = maxf(0.05, m1_spawn_interval)
 	m1_inter_wave_delay = maxf(0.0, m1_inter_wave_delay)
+	m1_spawn_radius_factor = clampf(m1_spawn_radius_factor, 0.1, 1.0)

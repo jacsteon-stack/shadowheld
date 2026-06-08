@@ -18,3 +18,12 @@ func test_validate_clamps_nonpositive_intervals() -> void:
 	cfg.m1_validate()
 	assert_true(cfg.m1_hero_fire_interval > 0.0)
 	assert_true(cfg.m1_spawn_interval > 0.0)
+
+
+func test_validate_clamps_nova_damage_and_spawn_radius() -> void:
+	var cfg := BalanceConfig.new()
+	cfg.m1_nova_damage = -10
+	cfg.m1_spawn_radius_factor = 5.0
+	cfg.m1_validate()
+	assert_eq(0, cfg.m1_nova_damage)
+	assert_true(cfg.m1_spawn_radius_factor <= 1.0 and cfg.m1_spawn_radius_factor >= 0.1)
