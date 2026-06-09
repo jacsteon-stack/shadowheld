@@ -160,3 +160,57 @@ Method reminders: one fresh **sonnet** implementer subagent per task, fed the pl
 ### Backstop on early-task reviews
 
 Tasks 1–6 reviews were not all confirmed in earlier sessions (see the section above). The **final whole-branch code review** (after Task 17, before finishing) is the catch-all for anything in T1–T6 and the unreviewed parts — don't skip it.
+
+---
+
+## 2026-06-09 — M1 combat prototype: COMPLETE (Tasks 11 review + 12–17 + final review)
+
+Branch **`feat/m1-combat-prototype`** (NOT yet merged to `main`; diverged at `48815d7`). **All 17 plan tasks are built, verified, and committed.** This session resumed from "review Task 11, then build 12–17."
+
+### What M1 is
+
+A playable **centered-arena auto-battler**: a stationary ranged hero pinned at the arena center auto-fires at the nearest enemy; 5 waves of swarm enemies spawn on a ring and close in; one manual **Nova** ability (tap → damage-all, then cooldown). Clear all 5 waves → "Floor Cleared" → MainMenu; die → "Defeated" → MainMenu. Gold auto-credits via the existing `CurrencyWallet` on `enemy_killed`.
+
+**Architecture:** idiomatic `Node2D` entities, but the whole fight is a deterministic `tick(delta)` sim with **manual circle-distance collision** (no physics `Area2D`) and **entity pooling**. Numeric rules live in pure, headlessly-tested helpers (`CombatMath`, `Targeting`, `WaveTable`, `WaveSpawner`). The `CombatArena` orchestrates; a `CanvasLayer` `CombatHud` reads EventBus signals; `run_controller` owns the scene + result overlay.
+
+### This session's work
+
+- **Task 11 (CombatArena) review** (was committed-but-unreviewed): 3-lens review (spec / quality / determinism) + adversarial verification → **verbatim-faithful, correct state machine, correct pooling, clean determinism. No changes needed.** The one "blocker" raised (projectile tunneling) was verified NOT a defect in the arena — it's a property of the (then-unwritten) Task 16 win-config, pre-flagged by the plan.
+- **Tasks 12–17 built & committed** (subagent-reviewed; full code in the plan):
+  | Task | Commit | Notes |
+  |---|---|---|
+  | 12 Combat HUD | `e79fad9` | `scripts/ui/combat_hud.gd`, layout-dict driven |
+  | 13 run_controller | `f3e0e41` | + `git rm` old `run_scene_controller.gd`(+`.uid`) |
+  | 14 rebuild run.tscn | `104a01e` | Node2D root, scene uid preserved |
+  | 15 scene-flow integration | `1ecd560` | boot→Run→HUD+`run_started` |
+  | 16 combat integration | `231435d` | win+lose, the real arena proof |
+  | (extra) pool-reuse tests | `6fbeb4e` | from final-review gap |
+- **Final whole-branch review** (6 dimensions + adversarial verification): **0 confirmed blocker/major findings.** All findings nit/minor (see below).
+
+### Two deliberate deviations from the plan's verbatim Task 16 (both review-confirmed correct)
+
+1. **Deferred arena load.** The plan's `CombatArena.new()` in `tests/integration_combat.gd` forced compile-time loading of `combat_arena.gd` *before* the `EventBus` autoload global was registered in `--script` mode → hard `Compile Error: Identifier not found: EventBus` (and could even hang). Fixed by `load("res://scripts/gameplay/combat_arena.gd")` at runtime inside `_start_arena()`. The **live** `run_controller` correctly keeps `CombatArena.new()` — normal engine boot registers autoloads before any scene script compiles. (Carry-forward: any future `--script` SceneTree test that instantiates a class which references an autoload global must defer the load the same way.)
+2. **Win-config projectile speed = 320, not 100000.** Point-sample circle collision (spec design) means a per-tick step larger than the overlap window tunnels through the enemy. At `TICK=0.1`, the plan's `100000` → 10000px/tick past a ~497px-distant enemy (40px window) → win path never lands a hit → runs to `MAX_TICKS` and fails. `320` → 32px/tick < 40px window → guaranteed first-shot hit (sample lands ≤16.8px from enemy center). Win path then legitimately clears all 25 enemies (3+4+5+6+7) — verified by `gold 0 → 25`.
+
+### Verification (all green, headless)
+
+- Unit suite: **78 tests / 0 failures** (75 from T1–11 + 3 new pool-reuse tests). `godot --headless --path . tests/test_runner.tscn`
+- `tests/integration_scene_flow.gd` → exit 0 ("Integration smoke OK.")
+- `tests/integration_combat.gd` → exit 0 ("Combat integration OK."; win `run_ended(false)` + gold 0→25, lose `run_ended(true)`)
+- `tests/verify_tres.gd` → all 9 `.tres` deserialise cleanly (benign `resources in use at exit` shutdown warning is pre-existing M0, not M1)
+- `tests/integration_save_roundtrip.gd -- write` / `-- read` → exit 0
+
+### Final-review findings — recorded, NOT blocking (revisit at M7 / future polish)
+
+- **Pooling-reset was untested** → FIXED this session (`6fbeb4e`): kill→respawn cycle test for Enemy/Projectile/DamageNumber proves no stale state (position/hp/flags + contact/life accumulators) survives reuse.
+- **Deferred to M7 (presentation only, spec §8):** 5-pip wave tracker (only text `Wave N/5` ships); Nova **radial** cooldown sweep (text countdown ships; cooldown contract honored). Both are plan-verbatim Task 12 — M1 only builds the forward-compat `LAYOUT` dict structure.
+- **Nits (leave / optional later):** `CombatMath.is_lethal` is dead code (defined+tested, unused by production); win-path gold assert is `> start` not `== 25` (backstopped by `run_ended(false)` which only fires on full clear); scene_flow case 3 accepts any first button (only Nova exists); `m1_*` knobs not persisted into `balance_config.tres` (export defaults match spec §10); `wave_cleared` payload + spawn-radius lower-clamp lack a dedicated unit assert (both exercised end-to-end).
+
+### Still pending (unchanged — both need a human / device, not headless)
+
+- **In-editor F5 visual smoke** (Task 17 step 4): hero centered, enemies close in, projectiles/damage-numbers, HP/Wave/Gold/Nova HUD, Nova tap, both end overlays → menu, no console errors. Closest headless proxy (scene-flow integration) passes.
+- **On-device APK smoke test** (from M0): still needs a physical Android device attached.
+
+### How to resume
+
+Branch is feature-complete and review-clean but **not merged**. Next: run `superpowers:finishing-a-development-branch` to decide merge-to-`main` vs PR, then start **M2** (floors / boss / choice-cards) per `shadowheld-framework-and-build-plan.md`. Optionally do the in-editor F5 smoke first.
