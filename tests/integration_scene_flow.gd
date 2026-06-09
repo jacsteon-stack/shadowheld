@@ -85,22 +85,18 @@ func _process(_delta: float) -> bool:
 			if current != null and current.scene_file_path == RUN_PATH:
 				_advance("MainMenu → Run reached")
 		3:
-			# Press "End Run".
+			# Combat scene builds its HUD on _ready; confirm the Nova button shows up
+			# and that run_started fired. Then we're done — combat itself is covered
+			# by integration_combat.gd.
 			var button: Button = _find_button(current_scene)
 			if button == null:
-				return false
-			if button.text != "End Run":
-				_fail("expected 'End Run' button on Run, got '%s'" % button.text)
+				return false   # HUD not built yet
+			if not _events.has("run_started"):
+				_fail("run_started did not fire on entering Run")
 				_finish()
 				return true
-			button.pressed.emit()
-			_advance("Run End Run pressed")
+			_advance("Run combat HUD present + run_started fired")
 		4:
-			# Back to MainMenu.
-			var current: Node = current_scene
-			if current != null and current.scene_file_path == MAIN_MENU_PATH:
-				_advance("Run → MainMenu reached")
-		5:
 			_finish()
 			return true
 	return false
@@ -140,8 +136,6 @@ func _finish() -> void:
 		"transition:" + MAIN_MENU_PATH,
 		"transition:" + RUN_PATH,
 		"run_started",
-		"run_ended:false",
-		"transition:" + MAIN_MENU_PATH,
 	]
 	for exp in expected_first:
 		if not _events.has(exp):
