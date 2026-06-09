@@ -213,4 +213,6 @@ A playable **centered-arena auto-battler**: a stationary ranged hero pinned at t
 
 ### How to resume
 
-Branch is feature-complete and review-clean but **not merged**. Next: run `superpowers:finishing-a-development-branch` to decide merge-to-`main` vs PR, then start **M2** (floors / boss / choice-cards) per `shadowheld-framework-and-build-plan.md`. Optionally do the in-editor F5 smoke first.
+**M1 is DONE and merged to `main`** (2026-06-09, clean fast-forward to `cf02e72`; the `feat/m1-combat-prototype` branch was deleted). Working tree clean. Next: start **M2** (floors / boss / choice-cards) per `shadowheld-framework-and-build-plan.md` — likely a fresh `feat/m2-*` branch using the same subagent-driven TDD + final-whole-branch-review method. Optional manual checks first (both need a human/device, not headless): in-editor F5 visual smoke, on-device APK smoke.
+
+> Note: stray `.claude/worktrees/*` scratch worktrees (harness-owned, left over from agent runs) show up in `git worktree list`; they don't affect `main` — ignore them or `git worktree remove` to tidy up.
