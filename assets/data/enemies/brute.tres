@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=2 format=3 uid="uid://cm2enemybrute0000001"]
+
+[ext_resource type="Script" path="res://scripts/data/enemy_data.gd" id="1_enemy"]
+
+[resource]
+script = ExtResource("1_enemy")
+id = "brute"
+display_name = "Brute"
+base_hp = 40
+base_damage = 12
+move_speed = 0.55
+xp_reward = 3
+gold_reward = 3

@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=2 format=3 uid="uid://cm2enemyboss00000001"]
+
+[ext_resource type="Script" path="res://scripts/data/enemy_data.gd" id="1_enemy"]
+
+[resource]
+script = ExtResource("1_enemy")
+id = "boss"
+display_name = "Floorlord"
+base_hp = 800
+base_damage = 15
+move_speed = 0.6
+xp_reward = 25
+gold_reward = 25

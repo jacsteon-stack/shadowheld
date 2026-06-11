@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=2 format=3 uid="uid://cm2enemyswarmer00001"]
+
+[ext_resource type="Script" path="res://scripts/data/enemy_data.gd" id="1_enemy"]
+
+[resource]
+script = ExtResource("1_enemy")
+id = "swarmer"
+display_name = "Swarmer"
+base_hp = 10
+base_damage = 4
+move_speed = 1.0
+xp_reward = 1
+gold_reward = 1
