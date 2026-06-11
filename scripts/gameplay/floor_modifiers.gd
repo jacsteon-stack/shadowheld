@@ -6,9 +6,7 @@ class_name FloorModifiers
 extends RefCounted
 
 ## Stable catalog ids (5). Order is the pool order FloorGenerator rolls from.
-const IDS: PackedStringArray = PackedStringArray([
-	"frenzy", "toughened", "horde", "savage", "bounty",
-])
+const IDS: Array[String] = ["frenzy", "toughened", "horde", "savage", "bounty"]
 
 const NAMES: Dictionary = {
 	"frenzy": "Frenzy",
@@ -27,7 +25,7 @@ var gold_mult: float = 1.0
 
 ## Every catalog id, in catalog order.
 static func all_ids() -> PackedStringArray:
-	return IDS.duplicate()
+	return PackedStringArray(IDS)
 
 
 ## Human-readable modifier name. Empty string for unknown ids.
