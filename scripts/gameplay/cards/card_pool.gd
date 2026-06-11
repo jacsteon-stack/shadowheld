@@ -5,10 +5,10 @@ class_name CardPool
 extends RefCounted
 
 ## Stable ids. Order is the catalog order used as the draw candidate pool.
-const IDS: PackedStringArray = PackedStringArray([
+const IDS: Array[String] = [
 	"honed_edge", "rapid_fire", "vitality", "overcharge",
 	"quick_nova", "siphon", "split_shot", "piercing_shot",
-])
+]
 
 const NAMES: Dictionary = {
 	"honed_edge": "Honed Edge",
@@ -35,7 +35,7 @@ const DESCRIPTIONS: Dictionary = {
 
 ## Every catalog id, in catalog order.
 static func all_ids() -> PackedStringArray:
-	return IDS.duplicate()
+	return PackedStringArray(IDS)
 
 
 ## Human-readable card name. Empty string for unknown ids.
