@@ -1,5 +1,9 @@
 ## Stationary ranged hero pinned at the arena center. Auto-fires on a timer; the
 ## arena reads update_fire_timer() and spawns the projectile at the chosen target.
+##
+## M2: apply_stats() re-seeds the combat fields from HeroStatBlock.effective() each
+## time a card is picked (raising max_hp must NOT raise current_hp); heal() is the
+## card/lifesteal heal path. configure(cfg) stays for back-compat (first boot).
 class_name Hero
 extends Node2D
 
@@ -24,6 +28,24 @@ func configure(cfg: BalanceConfig) -> void:
 	radius = cfg.m1_hero_radius
 	alive = true
 	_fire_accum = 0.0
+
+
+## Re-seed the combat fields from a HeroStatBlock.effective() dictionary. Raising
+## max_hp never raises current_hp; if max shrinks below current, current clamps to
+## the new max. projectile_count / pierce_count / lifesteal are read by the arena,
+## not stored on the hero.
+func apply_stats(stats: Dictionary) -> void:
+	max_hp = maxi(1, int(stats["max_hp"]))
+	current_hp = mini(current_hp, max_hp)
+	damage = maxi(0, int(stats["damage"]))
+	fire_interval = maxf(0.05, float(stats["fire_interval"]))
+
+
+## Heal `amount` HP, capped at max_hp. Negative amounts are ignored. Always emits
+## the current HP so the HUD bar tracks card/lifesteal heals.
+func heal(amount: int) -> void:
+	current_hp = mini(max_hp, current_hp + maxi(0, amount))
+	EventBus.player_health_changed.emit(current_hp, max_hp)
 
 
 ## Advance the fire timer; returns true when a shot is ready (consumes one
