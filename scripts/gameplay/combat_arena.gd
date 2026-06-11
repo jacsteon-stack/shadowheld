@@ -242,8 +242,22 @@ func _update_hero_fire(delta: float) -> void:
 	if dir.length() <= 0.001:
 		dir = Vector2.RIGHT
 	dir = dir.normalized()
-	var p: Projectile = _get_projectile()
-	p.spawn(_hero.position, dir, _hero.projectile_speed, _hero.damage, _cfg.m1_projectile_radius)
+	_fire_fan(dir)
+
+
+## Spawn _projectile_count projectiles fanned symmetrically around `dir` by
+## cfg.m2_multishot_spread_deg between adjacent shots. Each carries _pierce_count.
+func _fire_fan(dir: Vector2) -> void:
+	var count: int = maxi(1, _projectile_count)
+	var spread: float = deg_to_rad(_cfg.m2_multishot_spread_deg)
+	var base_angle: float = dir.angle()
+	var start: float = base_angle - spread * float(count - 1) * 0.5
+	for i: int in range(count):
+		var angle: float = start + spread * float(i)
+		var shot_dir: Vector2 = Vector2(cos(angle), sin(angle))
+		var p: Projectile = _get_projectile()
+		p.spawn(_hero.position, shot_dir, _hero.projectile_speed, _hero.damage,
+			_cfg.m1_projectile_radius, _pierce_count)
 
 
 func _update_projectiles(delta: float) -> void:
@@ -256,13 +270,17 @@ func _update_projectiles(delta: float) -> void:
 		for e: Enemy in _enemies:
 			if not e.alive:
 				continue
+			var eid: int = e.get_instance_id()
+			if p.has_hit(eid):
+				continue
 			if CombatMath.circles_overlap(p.position, p.radius, e.position, e.radius):
 				_spawn_damage_number(e.position, p.damage, DMG_PROJECTILE)
 				var killed: bool = e.take_damage(p.damage)
-				p.consume()
 				if killed:
 					_on_enemy_killed(e)
-				break
+				if p.record_hit(eid):
+					p.consume()
+					break
 
 
 func _update_enemies(delta: float) -> void:
