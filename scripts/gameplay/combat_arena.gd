@@ -1,24 +1,29 @@
-## Owns the fight: hero, pooled enemies/projectiles/damage-numbers, the wave
-## spawner, and the win/lose state machine. The whole simulation advances through
+## Owns the live fight: the hero, pooled enemies/projectiles/damage-numbers, a
+## single boss, and the per-wave spawn drip. The whole simulation advances through
 ## tick(delta) so it is deterministic and headlessly fast-forwardable.
 ##
-## Emits the existing EventBus.enemy_killed (gold auto-credits via CurrencyWallet)
-## plus wave_started / wave_cleared. Reports terminal state via arena_finished and
-## EventBus.run_ended(died).
+## M2: the arena is CONTROLLER-DRIVEN. It does NOT advance waves, detect win/lose,
+## or own an arena_finished signal — RunController polls current_wave_cleared() /
+## hero_alive() and calls begin_floor()/start_wave(). Spawn scaling layers M1's
+## per-wave growth with a per-floor multiplier and the rolled FloorModifiers.
 class_name CombatArena
 extends Node2D
 
-## Fired once when the fight ends. `player_won` == not died.
-signal arena_finished(player_won: bool)
-
-enum State { IDLE, SPAWNING, INTER_WAVE, DONE }
+const DMG_PROJECTILE: Color = Color(1.0, 0.83, 0.42)   # yellow
+const DMG_CONTACT: Color = Color(1.0, 0.42, 0.4)       # red
+const DMG_NOVA: Color = Color(0.73, 0.62, 1.0)         # purple
 
 var _cfg: BalanceConfig
-var _enemy_data: EnemyData
+var _play_rect: Rect2
 var _center: Vector2
 var _spawn_radius: float
 
+var _plan: Dictionary = {}
+var _floor: int = 1
+var _modifiers: FloorModifiers
+
 var _hero: Hero
+var _boss: Boss
 var _spawner: WaveSpawner
 var _enemy_layer: Node2D
 var _proj_layer: Node2D
@@ -28,19 +33,28 @@ var _enemies: Array[Enemy] = []
 var _projectiles: Array[Projectile] = []
 var _fx: Array[DamageNumber] = []
 
-var _state: int = State.IDLE
-var _current_wave: int = 0
-var _total_waves: int = 0
-var _inter_accum: float = 0.0
+## Queued archetype specs for the current wave, drip-released by the spawner.
+## Each entry: {"data": EnemyData, "hp": int, "contact": int, "speed": float}
+var _spawn_queue: Array[Dictionary] = []
+var _queue_head: int = 0
+
+var _wave_index: int = 0
+var _boss_wave: bool = false
+
+# Hero stat layer (set by apply_stat_block).
+var _projectile_count: int = 1
+var _pierce_count: int = 0
+var _lifesteal: int = 0
+var _nova_damage: int = 0
+
 var _rng := RandomNumberGenerator.new()
 
 
-func configure(cfg: BalanceConfig, enemy_data: EnemyData, play_rect: Rect2) -> void:
+func configure(cfg: BalanceConfig, play_rect: Rect2) -> void:
 	_cfg = cfg
-	_enemy_data = enemy_data
+	_play_rect = play_rect
 	_center = play_rect.get_center()
 	_spawn_radius = minf(play_rect.size.x, play_rect.size.y) * 0.5 * cfg.m1_spawn_radius_factor
-	_total_waves = cfg.m1_wave_count
 
 	_enemy_layer = Node2D.new()
 	_proj_layer = Node2D.new()
@@ -54,46 +68,93 @@ func configure(cfg: BalanceConfig, enemy_data: EnemyData, play_rect: Rect2) -> v
 	_hero.position = _center
 	add_child(_hero)
 
+	_boss = Boss.new()
+	_boss.position = _center
+	add_child(_boss)
+
 	_spawner = WaveSpawner.new()
 
 
-## Begin wave 1.
-func start() -> void:
-	EventBus.run_started.emit()
-	_begin_wave(1)
+## Begin a floor: store its plan + modifiers, re-seed the hero stat layer, clear
+## every pooled entity and the boss, reset to wave 0 and refill hero HP.
+func begin_floor(plan: Dictionary, modifiers: FloorModifiers, stat_block: HeroStatBlock) -> void:
+	_plan = plan
+	_floor = int(plan.get("floor", 1))
+	_modifiers = modifiers
+	apply_stat_block(stat_block)
+
+	for e: Enemy in _enemies:
+		e.alive = false
+		e.visible = false
+	for p: Projectile in _projectiles:
+		p.alive = false
+		p.visible = false
+	for d: DamageNumber in _fx:
+		d.alive = false
+		d.visible = false
+	_boss.alive = false
+	_boss.visible = false
+
+	_spawn_queue.clear()
+	_queue_head = 0
+	_wave_index = 0
+	_boss_wave = false
+
+	_hero.current_hp = _hero.max_hp
+	_hero.alive = true
 
 
-## Advance the whole fight by `delta`. No-op once finished.
+## Re-seed the hero from a stat block and cache the arena-side stat fields.
+func apply_stat_block(stat_block: HeroStatBlock) -> void:
+	var stats: Dictionary = stat_block.effective(_cfg)
+	_hero.apply_stats(stats)
+	_projectile_count = int(stats["projectile_count"])
+	_pierce_count = int(stats["pierce_count"])
+	_lifesteal = int(stats["lifesteal_per_kill"])
+	_nova_damage = int(stats["nova_damage"])
+
+
+## Heal the hero (used by the controller when the vitality card is picked).
+func hero_heal(n: int) -> void:
+	_hero.heal(n)
+
+
+## Start wave `wave_index` (1-based). NORMAL waves queue an archetype composition
+## into the drip; the boss wave is handled in Task 16.
+func start_wave(wave_index: int) -> void:
+	_wave_index = wave_index
+	_boss_wave = false
+	_spawn_queue.clear()
+	_queue_head = 0
+
+	if wave_index < _cfg.m2_waves_per_floor:
+		_queue_normal_wave(wave_index)
+	# else: boss wave (Task 16). For now no enemies are queued.
+
+	EventBus.wave_started.emit(wave_index, _cfg.m2_waves_per_floor)
+
+
+## Advance the whole fight by `delta`.
 func tick(delta: float) -> void:
-	if _state == State.DONE or _state == State.IDLE:
-		return
-
-	if _state == State.SPAWNING:
-		var n: int = _spawner.update(delta)
-		for i: int in range(n):
-			_spawn_one_enemy()
-	elif _state == State.INTER_WAVE:
-		_inter_accum += delta
-		if _inter_accum >= _cfg.m1_inter_wave_delay:
-			_begin_wave(_current_wave + 1)
-
+	_drip_spawn(delta)
 	_update_hero_fire(delta)
 	_update_projectiles(delta)
 	_update_enemies(delta)
 	_update_fx(delta)
-	_check_transitions()
 
 
 ## Player tapped Nova: damage every live enemy at once.
 func nova() -> void:
-	if _state == State.DONE:
-		return
 	for e: Enemy in _enemies:
 		if not e.alive:
 			continue
-		_spawn_damage_number(e.position, _cfg.m1_nova_damage, Color(0.73, 0.62, 1.0))
-		if e.take_damage(_cfg.m1_nova_damage):
+		_spawn_damage_number(e.position, _nova_damage, DMG_NOVA)
+		if e.take_damage(_nova_damage):
 			_on_enemy_killed(e)
+
+
+func hero_alive() -> bool:
+	return _hero.alive
 
 
 func hero_health() -> Array:
@@ -108,25 +169,67 @@ func alive_enemy_count() -> int:
 	return c
 
 
+## The current wave is cleared once the drip is exhausted and nothing is alive.
+func current_wave_cleared() -> bool:
+	if _queue_head < _spawn_queue.size():
+		return false
+	if not _spawner.quota_met():
+		return false
+	return alive_enemy_count() == 0
+
+
 # -------- internals --------
 
-func _begin_wave(wave: int) -> void:
-	_current_wave = wave
-	_state = State.SPAWNING
-	_inter_accum = 0.0
-	var count: int = WaveTable.enemy_count(wave, _cfg.m1_base_enemy_count, _cfg.m1_enemy_count_step)
-	_spawner.begin_wave(count, _cfg.m1_spawn_interval)
-	EventBus.wave_started.emit(wave, _total_waves)
+## Build the drip queue for a NORMAL wave from plan.waves[wave_index-1].
+func _queue_normal_wave(wave_index: int) -> void:
+	var composition: Array = _plan["waves"][wave_index - 1]
+	var total: int = 0
+	for entry: Dictionary in composition:
+		var id: String = String(entry["archetype_id"])
+		var count: int = int(entry["count"])
+		if count <= 0:
+			continue
+		var data: EnemyData = EnemyRegistry.get_data(id)
+		var spec: Dictionary = _scaled_spec(data, wave_index)
+		for i: int in range(count):
+			_spawn_queue.append(spec)
+			total += 1
+	_spawner.begin_wave(total, _cfg.m1_spawn_interval)
 
 
-func _spawn_one_enemy() -> void:
-	var angle: float = _rng.randf_range(0.0, TAU)
-	var at: Vector2 = _center + Vector2(cos(angle), sin(angle)) * _spawn_radius
-	var hp: int = WaveTable.enemy_hp(_current_wave, _enemy_data.base_hp, _cfg.m1_enemy_hp_growth)
-	var dmg: int = WaveTable.enemy_damage(_current_wave, _enemy_data.base_damage)
-	var speed_px: float = _enemy_data.move_speed * _cfg.m1_enemy_speed_px_per_unit
+## Floor- and modifier-scaled spawn spec for one archetype on `wave_index`.
+func _scaled_spec(data: EnemyData, wave_index: int) -> Dictionary:
+	var hp_base: int = FloorScaling.enemy_hp(
+		data.base_hp, wave_index, _floor, _cfg.m1_enemy_hp_growth, _cfg.m2_floor_hp_growth)
+	var hp: int = int(round(hp_base * _modifiers.enemy_hp_mult))
+	var dmg_base: int = FloorScaling.enemy_damage(
+		data.base_damage, _floor, _cfg.m2_floor_damage_growth)
+	var contact: int = int(round(dmg_base * _modifiers.enemy_contact_mult))
+	var speed: float = data.move_speed * _cfg.m1_enemy_speed_px_per_unit * _modifiers.enemy_speed_mult
+	return {"data": data, "hp": hp, "contact": contact, "speed": speed}
+
+
+## Release queued enemies according to the spawn drip.
+func _drip_spawn(delta: float) -> void:
+	var n: int = _spawner.update(delta)
+	for i: int in range(n):
+		if _queue_head >= _spawn_queue.size():
+			return
+		var spec: Dictionary = _spawn_queue[_queue_head]
+		_queue_head += 1
+		_spawn_enemy(spec, _ring_point())
+
+
+## Spawn one pooled enemy from a scaled spec at `at`.
+func _spawn_enemy(spec: Dictionary, at: Vector2) -> void:
 	var e: Enemy = _get_enemy()
-	e.spawn(at, _enemy_data, hp, dmg, speed_px, _cfg.m1_enemy_radius, _cfg.m1_enemy_contact_interval)
+	e.spawn(at, spec["data"], int(spec["hp"]), int(spec["contact"]),
+		float(spec["speed"]), _cfg.m1_enemy_radius, _cfg.m1_enemy_contact_interval)
+
+
+func _ring_point() -> Vector2:
+	var angle: float = _rng.randf_range(0.0, TAU)
+	return _center + Vector2(cos(angle), sin(angle)) * _spawn_radius
 
 
 func _update_hero_fire(delta: float) -> void:
@@ -138,6 +241,7 @@ func _update_hero_fire(delta: float) -> void:
 	var dir: Vector2 = (target.position - _hero.position)
 	if dir.length() <= 0.001:
 		dir = Vector2.RIGHT
+	dir = dir.normalized()
 	var p: Projectile = _get_projectile()
 	p.spawn(_hero.position, dir, _hero.projectile_speed, _hero.damage, _cfg.m1_projectile_radius)
 
@@ -153,7 +257,7 @@ func _update_projectiles(delta: float) -> void:
 			if not e.alive:
 				continue
 			if CombatMath.circles_overlap(p.position, p.radius, e.position, e.radius):
-				_spawn_damage_number(e.position, p.damage, Color(1.0, 0.83, 0.42))
+				_spawn_damage_number(e.position, p.damage, DMG_PROJECTILE)
 				var killed: bool = e.take_damage(p.damage)
 				p.consume()
 				if killed:
@@ -168,7 +272,7 @@ func _update_enemies(delta: float) -> void:
 		e.move_toward_point(_center, delta)
 		if CombatMath.circles_overlap(e.position, e.radius, _hero.position, _hero.radius):
 			if e.update_contact_timer(delta):
-				_spawn_damage_number(_hero.position, e.contact_damage, Color(1.0, 0.42, 0.4))
+				_spawn_damage_number(_hero.position, e.contact_damage, DMG_CONTACT)
 				_hero.take_damage(e.contact_damage)
 
 
@@ -178,30 +282,9 @@ func _update_fx(delta: float) -> void:
 			d.tick(delta)
 
 
-func _check_transitions() -> void:
-	if _state == State.DONE:
-		return
-	if not _hero.alive:
-		_finish(false)
-		return
-	if _state == State.SPAWNING and _spawner.quota_met() and alive_enemy_count() == 0:
-		EventBus.wave_cleared.emit(_current_wave)
-		if _current_wave >= _total_waves:
-			_finish(true)
-		else:
-			_state = State.INTER_WAVE
-			_inter_accum = 0.0
-
-
-func _finish(player_won: bool) -> void:
-	_state = State.DONE
-	EventBus.run_ended.emit(not player_won)
-	arena_finished.emit(player_won)
-
-
 func _on_enemy_killed(e: Enemy) -> void:
-	# e.alive is already false. Gold auto-credits via CurrencyWallet's listener.
-	EventBus.enemy_killed.emit(e.source_data, _current_wave)
+	# e.alive is already false. The controller tallies run gold off this signal.
+	EventBus.enemy_killed.emit(e.source_data, _wave_index)
 
 
 func _get_enemy() -> Enemy:
