@@ -45,3 +45,20 @@ signal player_health_changed(current: int, max: int)
 ## Scene transition requests. SceneRouter autoload listens and performs the load.
 ## Direct calls to `get_tree().change_scene_to_file()` outside SceneRouter are forbidden.
 signal scene_transition_requested(scene_path: String)
+
+## Floor lifecycle (M2). `modifiers` are the rolled FloorModifiers ids for the HUD banner.
+signal floor_started(floor_number: int, modifiers: PackedStringArray)
+signal floor_cleared(floor_number: int)
+
+## Boss lifecycle (M2). Drives the HUD boss HP bar.
+signal boss_spawned(max_hp: int)
+signal boss_health_changed(current: int, max: int)
+
+## Upgrade-card pick (M2).
+signal card_chosen(card_id: String)
+
+## Run-gold pool changed (M2). Drives the HUD gold ticker (at-risk pool, not the wallet).
+signal run_gold_changed(run_pool: int)
+
+## Emitted once at run end, just before run_ended, after banking into the wallet.
+signal run_banked(amount: int, died: bool)
