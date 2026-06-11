@@ -66,6 +66,45 @@ extends Resource
 @export_range(0.3, 1.0, 0.01) var m1_spawn_radius_factor: float = 0.92
 
 
+# -------- M2 roguelite (spec §13; first-pass, all tunable) --------
+
+@export var m2_waves_per_floor: int = 10
+@export_range(1.0, 4.0, 0.01) var m2_floor_hp_growth: float = 1.15
+@export_range(1.0, 4.0, 0.01) var m2_floor_damage_growth: float = 1.10
+@export var m2_floor_count_add: int = 0
+
+@export var m2_mods_per_floor_min: int = 1
+@export var m2_mods_per_floor_max: int = 2
+
+@export_range(1.0, 4.0, 0.01) var m2_mod_frenzy_speed_mult: float = 1.25
+@export_range(1.0, 4.0, 0.01) var m2_mod_toughened_hp_mult: float = 1.30
+@export var m2_mod_horde_count_add: int = 1
+@export_range(1.0, 4.0, 0.01) var m2_mod_savage_contact_mult: float = 1.30
+@export_range(1.0, 4.0, 0.01) var m2_mod_bounty_gold_mult: float = 1.50
+
+@export var m2_boss_base_hp: int = 800
+@export var m2_boss_contact_damage: int = 15
+@export var m2_boss_move_speed_units: float = 0.6
+@export var m2_boss_radius: float = 40.0
+@export_range(0.5, 60.0, 0.5) var m2_boss_summon_interval: float = 6.0
+@export_range(0.0, 10.0, 0.1) var m2_boss_summon_telegraph: float = 1.0
+@export var m2_boss_summon_count: int = 4
+@export var m2_boss_summon_archetype: String = "runner"
+
+@export var m2_card_draw_count: int = 3
+@export_range(0.0, 2.0, 0.01) var m2_card_damage_mult_step: float = 0.20
+@export_range(0.0, 2.0, 0.01) var m2_card_fire_rate_step: float = 0.15
+@export var m2_card_max_hp_step: int = 25
+@export_range(0.0, 2.0, 0.01) var m2_card_nova_damage_step: float = 0.30
+@export_range(0.05, 1.0, 0.01) var m2_card_nova_cd_mult: float = 0.85
+@export var m2_card_siphon_heal: int = 2
+@export var m2_card_split_cap: int = 3
+@export var m2_card_pierce_cap: int = 3
+@export_range(0.0, 90.0, 1.0) var m2_multishot_spread_deg: float = 12.0
+
+@export_range(0.0, 1.0, 0.01) var m2_death_bank_fraction: float = 0.5
+
+
 func _validate() -> void:
 	# Called opportunistically by the Balance autoload and by `_ready` in tests
 	# to keep values sane after deserialisation. Resource subclasses do not
@@ -91,3 +130,41 @@ func m1_validate() -> void:
 	m1_spawn_interval = maxf(0.05, m1_spawn_interval)
 	m1_inter_wave_delay = maxf(0.0, m1_inter_wave_delay)
 	m1_spawn_radius_factor = clampf(m1_spawn_radius_factor, 0.1, 1.0)
+
+
+## Clamp M2 roguelite knobs after deserialisation / test mutation.
+func m2_validate() -> void:
+	m2_waves_per_floor = maxi(2, m2_waves_per_floor)
+	m2_floor_hp_growth = maxf(1.0, m2_floor_hp_growth)
+	m2_floor_damage_growth = maxf(1.0, m2_floor_damage_growth)
+	m2_floor_count_add = maxi(0, m2_floor_count_add)
+
+	m2_mods_per_floor_min = maxi(0, m2_mods_per_floor_min)
+	m2_mods_per_floor_max = maxi(m2_mods_per_floor_min, m2_mods_per_floor_max)
+
+	m2_mod_frenzy_speed_mult = maxf(1.0, m2_mod_frenzy_speed_mult)
+	m2_mod_toughened_hp_mult = maxf(1.0, m2_mod_toughened_hp_mult)
+	m2_mod_horde_count_add = maxi(0, m2_mod_horde_count_add)
+	m2_mod_savage_contact_mult = maxf(1.0, m2_mod_savage_contact_mult)
+	m2_mod_bounty_gold_mult = maxf(1.0, m2_mod_bounty_gold_mult)
+
+	m2_boss_base_hp = maxi(1, m2_boss_base_hp)
+	m2_boss_contact_damage = maxi(0, m2_boss_contact_damage)
+	m2_boss_move_speed_units = maxf(0.0, m2_boss_move_speed_units)
+	m2_boss_radius = maxf(1.0, m2_boss_radius)
+	m2_boss_summon_interval = maxf(0.5, m2_boss_summon_interval)
+	m2_boss_summon_telegraph = clampf(m2_boss_summon_telegraph, 0.0, m2_boss_summon_interval)
+	m2_boss_summon_count = maxi(0, m2_boss_summon_count)
+
+	m2_card_draw_count = maxi(1, m2_card_draw_count)
+	m2_card_damage_mult_step = maxf(0.0, m2_card_damage_mult_step)
+	m2_card_fire_rate_step = maxf(0.0, m2_card_fire_rate_step)
+	m2_card_max_hp_step = maxi(0, m2_card_max_hp_step)
+	m2_card_nova_damage_step = maxf(0.0, m2_card_nova_damage_step)
+	m2_card_nova_cd_mult = clampf(m2_card_nova_cd_mult, 0.01, 1.0)
+	m2_card_siphon_heal = maxi(0, m2_card_siphon_heal)
+	m2_card_split_cap = maxi(1, m2_card_split_cap)
+	m2_card_pierce_cap = maxi(0, m2_card_pierce_cap)
+	m2_multishot_spread_deg = maxf(0.0, m2_multishot_spread_deg)
+
+	m2_death_bank_fraction = clampf(m2_death_bank_fraction, 0.0, 1.0)
