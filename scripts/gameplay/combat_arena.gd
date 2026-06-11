@@ -129,7 +129,8 @@ func start_wave(wave_index: int) -> void:
 
 	if wave_index < _cfg.m2_waves_per_floor:
 		_queue_normal_wave(wave_index)
-	# else: boss wave (Task 16). For now no enemies are queued.
+	else:
+		_spawn_boss()
 
 	EventBus.wave_started.emit(wave_index, _cfg.m2_waves_per_floor)
 
@@ -140,6 +141,7 @@ func tick(delta: float) -> void:
 	_update_hero_fire(delta)
 	_update_projectiles(delta)
 	_update_enemies(delta)
+	_update_boss(delta)
 	_update_fx(delta)
 
 
@@ -166,14 +168,19 @@ func alive_enemy_count() -> int:
 	for e: Enemy in _enemies:
 		if e.alive:
 			c += 1
+	if _boss.alive:
+		c += 1
 	return c
 
 
-## The current wave is cleared once the drip is exhausted and nothing is alive.
+## The current wave is cleared once the drip is exhausted, nothing is alive, and
+## (on the boss wave) the boss is dead.
 func current_wave_cleared() -> bool:
 	if _queue_head < _spawn_queue.size():
 		return false
 	if not _spawner.quota_met():
+		return false
+	if _boss_wave and _boss.alive:
 		return false
 	return alive_enemy_count() == 0
 
@@ -195,6 +202,18 @@ func _queue_normal_wave(wave_index: int) -> void:
 			_spawn_queue.append(spec)
 			total += 1
 	_spawner.begin_wave(total, _cfg.m1_spawn_interval)
+
+
+## Spawn the floor boss at the ring edge with floor-scaled hp.
+func _spawn_boss() -> void:
+	_boss_wave = true
+	var data: EnemyData = EnemyRegistry.get_data(_plan["boss_id"])
+	var hp: int = FloorScaling.enemy_hp(
+		_cfg.m2_boss_base_hp, 1, _floor, 1.0, _cfg.m2_floor_hp_growth)
+	var contact: int = int(round(_cfg.m2_boss_contact_damage * _modifiers.enemy_contact_mult))
+	var speed: float = _cfg.m2_boss_move_speed_units * _cfg.m1_enemy_speed_px_per_unit * _modifiers.enemy_speed_mult
+	_boss.spawn(_ring_point(), data, hp, contact, speed, _cfg.m2_boss_radius,
+		_cfg.m1_enemy_contact_interval, _cfg.m2_boss_summon_interval, _cfg.m2_boss_summon_telegraph)
 
 
 ## Floor- and modifier-scaled spawn spec for one archetype on `wave_index`.
@@ -267,6 +286,7 @@ func _update_projectiles(delta: float) -> void:
 		p.tick(delta)
 		if not p.alive:
 			continue
+		var spent: bool = false
 		for e: Enemy in _enemies:
 			if not e.alive:
 				continue
@@ -280,7 +300,38 @@ func _update_projectiles(delta: float) -> void:
 					_on_enemy_killed(e)
 				if p.record_hit(eid):
 					p.consume()
+					spent = true
 					break
+		if spent or not p.alive:
+			continue
+		if _boss.alive:
+			var bid: int = _boss.get_instance_id()
+			if not p.has_hit(bid):
+				if CombatMath.circles_overlap(p.position, p.radius, _boss.position, _boss.radius):
+					_spawn_damage_number(_boss.position, p.damage, DMG_PROJECTILE)
+					var boss_killed: bool = _boss.take_damage(p.damage)
+					if boss_killed:
+						_on_boss_killed()
+					if p.record_hit(bid):
+						p.consume()
+
+
+## Move the boss toward center and apply its contact damage to the hero.
+func _update_boss(delta: float) -> void:
+	if not _boss.alive:
+		return
+	_boss.move_toward_point(_center, delta)
+	if CombatMath.circles_overlap(_boss.position, _boss.radius, _hero.position, _hero.radius):
+		if _boss.update_contact_timer(delta):
+			_spawn_damage_number(_hero.position, _boss.contact_damage, DMG_CONTACT)
+			_hero.take_damage(_boss.contact_damage)
+
+
+## Boss died: tally it as a kill and lifesteal off it like any enemy.
+func _on_boss_killed() -> void:
+	EventBus.enemy_killed.emit(_boss.source_data, _wave_index)
+	if _lifesteal > 0:
+		_hero.heal(_lifesteal)
 
 
 func _update_enemies(delta: float) -> void:
