@@ -216,3 +216,29 @@ A playable **centered-arena auto-battler**: a stationary ranged hero pinned at t
 **M1 is DONE and merged to `main`** (2026-06-09, clean fast-forward to `cf02e72`; the `feat/m1-combat-prototype` branch was deleted). Working tree clean. Next: start **M2** (floors / boss / choice-cards) per `shadowheld-framework-and-build-plan.md` — likely a fresh `feat/m2-*` branch using the same subagent-driven TDD + final-whole-branch-review method. Optional manual checks first (both need a human/device, not headless): in-editor F5 visual smoke, on-device APK smoke.
 
 > Note: stray `.claude/worktrees/*` scratch worktrees (harness-owned, left over from agent runs) show up in `git worktree list`; they don't affect `main` — ignore them or `git worktree remove` to tidy up.
+
+---
+
+## 2026-06-11 — M2 design + plan complete; ready to execute
+
+Branch **`feat/m2-roguelite-vertical-slice`** (off `main` @ `79cc6e2`). Baseline reconfirmed green at start: **78 tests, 0 failures**, Godot 4.6.3.
+
+### What this session produced (no production code yet)
+
+1. **Brainstormed + locked the M2 design** (superpowers brainstorming flow). Decisions: choice **cards only** (1 of 3 after waves 5 & 10, lost on death); boss = big single enemy + **one telegraphed Summon mechanic** (spawns adds; makes Nova-timing the core decision); **continue-or-retreat endless floors** with per-floor scaling; **3 enemy archetypes** (swarmer/runner/brute) + **1–2 floor modifiers** per floor; **gold-only run-pool** banking — retreat 100% / death 50% (this drops M1's instant wallet auto-credit; gold now accrues to an at-risk run pool). Essence + the M3 economy stayed out of scope.
+2. **Spec** committed `1c4b67f`: `docs/superpowers/specs/2026-06-11-m2-roguelite-vertical-slice-design.md` (21 sections; approved by Jackson).
+3. **Implementation plan** committed `e4d20f4`: `docs/superpowers/plans/2026-06-11-m2-roguelite-vertical-slice.md` — **31 TDD tasks across 6 phases**, full GDScript per task. Authored in parallel by 6 phase-agents against a frozen contract sheet, then run through an adversarial consistency/coverage critic; all 5 integration-boundary defects it found were fixed at their owning tasks.
+
+### Architecture (minimal delta on M1)
+
+Keep `CombatArena` as the per-floor fight engine, made **controller-driven** (no internal wave auto-advance / win-lose). A run-level state machine in `RunController` (`FLOOR_INTRO→FIGHTING→CARD_PICK→BOSS→FLOOR_END→ENDED`) drives it via `start_wave` + `current_wave_cleared()` polling. All new numeric rules are **pure, headlessly-tested helpers**: `RunEconomy`, `FloorScaling`, `FloorGenerator`, `FloorModifiers`, `HeroStatBlock`, `CardPool`, `BossSummonTimer`, plus `EnemyRegistry`, `RunState`, `Boss`, and the two overlays.
+
+### How to resume (next session)
+
+1. `cd OUTPUTS/Game-Godot`, confirm branch `feat/m2-roguelite-vertical-slice`, run `godot --headless --path . tests/test_runner.tscn` → expect `Failures: 0` (78).
+2. Execute the plan **subagent-driven from Task 1** (fresh implementer subagent per task fed the task text verbatim; combined review for pure helpers, separate spec + quality reviewers for arena/controller/overlay/integration tasks). Phase order: Foundations (1–6) → Floors (7–9) → Entities (10–13) → Arena (14–18) → Controller & UI (19–26) → Integration & docs (27–31).
+3. Then final whole-branch review → `superpowers:finishing-a-development-branch` (merge to `main`).
+
+### Carry-forward gotchas (unchanged)
+
+New `class_name` scripts won't resolve until `godot --headless --path . --import` runs once; **never** `--check-only` (hangs on 4.6.x); commit each new `.gd` **with** its `.gd.uid`; never commit `.godot/`, `builds/`, `.claude/`. Frozen contract shapes (don't drift): `HeroStatBlock.effective()` dict keys and the `FloorGenerator` `FloorPlan` shape are documented at the top of the plan.
