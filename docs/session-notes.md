@@ -242,3 +242,38 @@ Keep `CombatArena` as the per-floor fight engine, made **controller-driven** (no
 ### Carry-forward gotchas (unchanged)
 
 New `class_name` scripts won't resolve until `godot --headless --path . --import` runs once; **never** `--check-only` (hangs on 4.6.x); commit each new `.gd` **with** its `.gd.uid`; never commit `.godot/`, `builds/`, `.claude/`. Frozen contract shapes (don't drift): `HeroStatBlock.effective()` dict keys and the `FloorGenerator` `FloorPlan` shape are documented at the top of the plan.
+
+---
+
+## 2026-06-11 (session 2) — M2 build: Phases A–D + E(19–23) landed; **resume from Task 24**
+
+Branch **`feat/m2-roguelite-vertical-slice`**. **HEAD = `24ce3aa`. Suite GREEN: 196 tests, 0 failures. Working tree clean** (only untracked `.claude/`, never commit it). Built subagent-driven via a per-phase workflow (fresh sonnet implementer per task → spec/quality review + fix-loop, sequential on the shared git tree). Every task so far passed review; **no final whole-branch review yet** (that's the catch-all before merge).
+
+### Done & committed (22 of 31 tasks)
+
+| Phase | Tasks | What landed | Suite after |
+|---|---|---|---|
+| **A Foundations** | 1–6 | 7 EventBus signals; BalanceConfig `m2_*` + `m2_validate`; `RunEconomy`; `HeroStatBlock`; `CardPool` (8 cards); `FloorModifiers` (5) | 143 |
+| **B Floors** | 7–9 | `FloorScaling`; 3 archetype `.tres` (swarmer/runner/brute) + `boss.tres` + `EnemyRegistry` (+verify_tres); `FloorGenerator` (deterministic FloorPlan) | 169 |
+| **C Entities** | 10–13 | `Projectile` pierce + already-hit guard; `Hero.apply_stats`/`heal`; `BossSummonTimer`; `Boss` entity | 190 |
+| **D Arena** | 14–18 | `CombatArena` rewritten controller-driven (begin_floor/start_wave/tick/current_wave_cleared/nova); multishot fan + pierce resolution; boss wave; summon ring; unified nova+lifesteal. **No unit tests by design** — behaviour proven in Task 29. | 190 |
+| **E Controller/UI** | 19–23 | `RunState`; **dropped** wallet `enemy_killed` gold auto-credit (run-pool model now); `ChoiceCardOverlay`; `FloorEndOverlay`; `CombatHud` extensions (floor / Wave N/10 / boss HP bar / run-gold ticker) | 196 |
+
+### Remaining (9 tasks) — resume here
+
+Re-run the per-phase executor (pattern saved this session; or drive manually). Each task: feed the implementer the plan's **conventions (lines 1–38)** + its own line range verbatim — do NOT make it read the whole plan. Plan: `docs/superpowers/plans/2026-06-11-m2-roguelite-vertical-slice.md`. Current line ranges + review mode:
+
+| Task | Plan lines | Review | What |
+|---|---|---|---|
+| **24** RunController rewrite | 4454–4658 | separate | RunPhase machine, `_ready` wiring, `_begin_floor`, tick/hero-death/wave-clear poll, `_on_wave_cleared`, `_advance_wave`, gold tally → `run_gold_changed` (card/floor-end hooks stubbed) |
+| **25** card-pick integration | 4659–4724 | separate | draw/apply card, `arena.apply_stat_block`, vitality heal via `arena.hero_heal`, `card_chosen`, resume |
+| **26** floor-end + banking | 4725–4804 | separate | continue/retreat overlay, `_end_run` banking via `RunEconomy` + `CurrencyWallet.add` + `run_banked` + summary |
+| **27** rewrite integration_combat.gd | 4805–5028 | separate | run-pool model (gold to pool, wallet only on bank) |
+| **28** update integration_scene_flow.gd | 5029–5100 | combined | boot→Run→HUD floor/wave/run-gold |
+| **29** integration_run_loop.gd | 5101–5565 | separate | **THE PROOF** — full headless run: 10 waves → cards@5&10 → boss+summons → continue→floor 2 harder → retreat 100% / death 50% |
+| **30** register suites + full suite | 5566–5614 | combined | confirm discovery; record final count |
+| **31** final verify + session notes + docs | 5615–5717 | combined | verify_tres, integration scripts exit 0; append M2-COMPLETE notes |
+
+Then: **final whole-branch code review** (catch-all for the no-unit-test arena/controller/UI tasks + the unconfirmed last review) → `superpowers:finishing-a-development-branch` (merge to `main`). In-editor F5 visual smoke + on-device APK remain the standing manual/device checks (not headless).
+
+**Phase F (27–31) is where any latent arena/controller wiring bug surfaces** — Task 29 drives the real loop. If it fails, debug back into the arena/controller (the unit suite can't catch behavioural bugs there). Executor invokes godot with `--path "<repo>"`; never `--check-only`.
