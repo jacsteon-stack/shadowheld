@@ -153,27 +153,38 @@ func _resume_after_card() -> void:
 		_advance_wave()
 
 
-# -------- floor end + banking (fleshed out in Task 26) --------
+# -------- floor end + banking --------
 
 func _open_floor_end() -> void:
 	_phase = RunPhase.FLOOR_END
-	# Task 26 replaces this stub with the continue/retreat overlay.
-	_on_continue_pressed()
+	floor_end_overlay.show_continue_retreat(run_state.run_gold)
 
 
 func _on_continue_pressed() -> void:
+	if _phase != RunPhase.FLOOR_END:
+		return
+	floor_end_overlay.hide_overlay()
 	run_state.floor += 1
 	_begin_floor()
 
 
 func _on_retreat_pressed() -> void:
+	if _phase != RunPhase.FLOOR_END:
+		return
+	floor_end_overlay.hide_overlay()
 	_end_run(false)
 
 
 func _end_run(died: bool) -> void:
-	# Task 26 replaces this stub with RunEconomy banking + summary.
+	if _phase == RunPhase.ENDED:
+		return
 	_phase = RunPhase.ENDED
+	var frac: float = _cfg.m2_death_bank_fraction if died else 1.0
+	var banked: int = RunEconomy.bank_amount(run_state.run_gold, frac)
+	CurrencyWallet.add(Enums.CurrencyType.GOLD, banked)
+	EventBus.run_banked.emit(banked, died)
 	EventBus.run_ended.emit(died)
+	floor_end_overlay.show_summary(banked, run_state.floor)
 
 
 func _on_summary_dismissed() -> void:
