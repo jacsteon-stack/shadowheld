@@ -8,7 +8,6 @@
 extends Node2D
 
 const MAIN_MENU_SCENE_PATH: String = "res://scenes/main_menu.tscn"
-const CONFIG_PATH: String = "res://assets/config/balance_config.tres"
 const DEFAULT_SEED: int = 1337
 
 enum RunPhase { FLOOR_INTRO, FIGHTING, CARD_PICK, BOSS, FLOOR_END, ENDED }
@@ -33,7 +32,10 @@ var injected_seed: int = -1
 
 
 func _ready() -> void:
-	_cfg = load(CONFIG_PATH) as BalanceConfig
+	# Read the live Balance.config (the single config source) rather than load()ing
+	# the .tres directly: load() returns the cached disk resource and would bypass
+	# the Balance.set_config_for_tests() seam the integration tests rely on.
+	_cfg = Balance.config
 	_cfg.m1_validate()
 	_cfg.m2_validate()
 

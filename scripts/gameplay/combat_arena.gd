@@ -259,7 +259,7 @@ func _ring_point() -> Vector2:
 func _update_hero_fire(delta: float) -> void:
 	if not _hero.update_fire_timer(delta):
 		return
-	var target: Object = Targeting.nearest(_hero.position, _enemies)
+	var target: Object = Targeting.nearest(_hero.position, _live_targets())
 	if target == null:
 		return
 	var dir: Vector2 = (target.position - _hero.position)
@@ -267,6 +267,21 @@ func _update_hero_fire(delta: float) -> void:
 		dir = Vector2.RIGHT
 	dir = dir.normalized()
 	_fire_fan(dir)
+
+
+## Every live target the hero may auto-fire at: pooled enemies PLUS the boss when
+## it is alive. Targeting.nearest duck-types on {position, alive}; Enemy and Boss
+## both qualify. Without the boss here the hero never shoots a boss-only wave and
+## the floor can't clear (projectile->boss collision is already handled in
+## _update_projectiles).
+func _live_targets() -> Array:
+	var out: Array = []
+	for e: Enemy in _enemies:
+		if e.alive:
+			out.append(e)
+	if _boss.alive:
+		out.append(_boss)
+	return out
 
 
 ## Spawn _projectile_count projectiles fanned symmetrically around `dir` by
