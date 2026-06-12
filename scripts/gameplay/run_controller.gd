@@ -121,17 +121,28 @@ func _on_enemy_killed(data: EnemyData, _wave_n: int) -> void:
 	EventBus.run_gold_changed.emit(run_state.run_gold)
 
 
-# -------- card pick (fleshed out in Task 25) --------
+# -------- card pick --------
 
 func _open_card_pick(after: String) -> void:
 	_phase = RunPhase.CARD_PICK
 	_pending_after = after
-	# Task 25 replaces this stub with a real CardPool.draw + overlay show.
-	_resume_after_card()
+	var ids: PackedStringArray = CardPool.draw(_rng, _cfg.m2_card_draw_count, run_state.stat_block, _cfg)
+	if ids.is_empty():
+		# Nothing eligible to offer (all caps reached): skip straight to resume.
+		_resume_after_card()
+		return
+	choice_card_overlay.show_cards(ids)
 
 
-func _on_card_picked(_card_id: String) -> void:
-	# Task 25 replaces this stub with CardPool.apply + re-seed + vitality heal.
+func _on_card_picked(card_id: String) -> void:
+	if _phase != RunPhase.CARD_PICK:
+		return
+	CardPool.apply(card_id, run_state.stat_block, _cfg)
+	_arena.apply_stat_block(run_state.stat_block)
+	if card_id == "vitality":
+		_arena.hero_heal(_cfg.m2_card_max_hp_step)
+	EventBus.card_chosen.emit(card_id)
+	choice_card_overlay.hide_overlay()
 	_resume_after_card()
 
 
