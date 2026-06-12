@@ -1,4 +1,4 @@
-## CurrencyWallet — responds to enemy_killed, clamps to cap, refuses bad spends.
+## CurrencyWallet — clamps to cap, refuses bad spends, no auto-credit on kills.
 extends TestCase
 
 
@@ -48,24 +48,21 @@ func test_starts_at_zero_for_all_currencies() -> void:
 		assert_eq(0, _wallet.get_balance(type), "%s should start at 0" % Enums.CURRENCY_TYPE_KEYS[type])
 
 
-func test_enemy_killed_grants_gold_equal_to_enemy_gold_reward() -> void:
+func test_enemy_killed_no_longer_auto_credits_gold() -> void:
+	# M2: the wallet ignores enemy_killed entirely; gold accrues to the run pool.
 	var enemy := EnemyData.new()
 	enemy.id = "test_enemy"
 	enemy.gold_reward = 42
 
 	_bus.enemy_killed.emit(enemy, 1)
 
+	assert_eq(0, _wallet.get_balance(Enums.CurrencyType.GOLD))
+	assert_true(_changes.is_empty(), "enemy_killed must not raise currency_changed in M2")
+
+
+func test_add_credits_gold_directly() -> void:
+	_wallet.add(Enums.CurrencyType.GOLD, 42)
 	assert_eq(42, _wallet.get_balance(Enums.CurrencyType.GOLD))
-
-
-func test_enemy_killed_falls_back_to_stub_when_gold_reward_zero() -> void:
-	var enemy := EnemyData.new()
-	enemy.id = "zero_gold"
-	enemy.gold_reward = 0
-
-	_bus.enemy_killed.emit(enemy, 1)
-
-	assert_eq(_balance.config.stub_gold_per_kill, _wallet.get_balance(Enums.CurrencyType.GOLD))
 
 
 func test_currency_changed_event_fires_on_add_with_old_and_new_values() -> void:

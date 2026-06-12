@@ -1,22 +1,24 @@
-## Autoload — tracks currency balances and reacts to gameplay events.
+## Autoload — tracks persistent currency balances; the single authority for caps.
 ##
 ## Balances live on `SaveSystem.current`; this wallet is the thin view/policy
 ## layer over that store. Hydration (ensuring every currency key is present)
 ## is delegated to SaveData.hydrate().
 ##
 ## Addition policy: Add silently clamps to the configured cap in BalanceConfig.
-## A dropped kill reward is worse UX than a silently capped one.
+## A dropped reward is worse UX than a silently capped one.
 ## Negative or zero `add()` is rejected (negative pushes an error).
 ##
 ## Spend policy: `try_spend()` rejects negative / zero / insufficient-balance
 ## requests and returns false without mutating state.
+##
+## M2: this wallet no longer auto-credits gold on `enemy_killed`. During a run,
+## kills accrue to the at-risk run pool (RunState.run_gold); RunController banks
+## that pool through `add()` exactly once when the run ends (spec §5).
 extends Node
 
 
 func _ready() -> void:
-	# Connect to the EventBus. Disconnection is automatic when this autoload is freed,
-	# i.e. at app shutdown — no manual teardown needed.
-	EventBus.enemy_killed.connect(_on_enemy_killed)
+	pass
 
 
 func get_balance(type: int) -> int:
@@ -58,15 +60,6 @@ func try_spend(type: int, amount: int) -> bool:
 	SaveSystem.current.set_currency(type, new_value)
 	EventBus.currency_changed.emit(type, old_value, new_value)
 	return true
-
-
-func _on_enemy_killed(enemy: EnemyData, _wave_number: int) -> void:
-	if enemy == null:
-		return
-
-	var reward: int = enemy.gold_reward if enemy.gold_reward > 0 else Balance.config.stub_gold_per_kill
-	if reward > 0:
-		add(Enums.CurrencyType.GOLD, reward)
 
 
 func _cap_for(type: int) -> int:
