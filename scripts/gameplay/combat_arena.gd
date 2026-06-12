@@ -145,14 +145,19 @@ func tick(delta: float) -> void:
 	_update_fx(delta)
 
 
-## Player tapped Nova: damage every live enemy at once.
+## Player tapped Nova: damage every live enemy AND the boss at once. Purple
+## numbers; each kill tallies and lifesteals through _register_kill.
 func nova() -> void:
 	for e: Enemy in _enemies:
 		if not e.alive:
 			continue
 		_spawn_damage_number(e.position, _nova_damage, DMG_NOVA)
 		if e.take_damage(_nova_damage):
-			_on_enemy_killed(e)
+			_register_kill(e.source_data)
+	if _boss.alive:
+		_spawn_damage_number(_boss.position, _nova_damage, DMG_NOVA)
+		if _boss.take_damage(_nova_damage):
+			_register_kill(_boss.source_data)
 
 
 func hero_alive() -> bool:
@@ -349,9 +354,7 @@ func _spawn_boss_summons() -> void:
 
 ## Boss died: tally it as a kill and lifesteal off it like any enemy.
 func _on_boss_killed() -> void:
-	EventBus.enemy_killed.emit(_boss.source_data, _wave_index)
-	if _lifesteal > 0:
-		_hero.heal(_lifesteal)
+	_register_kill(_boss.source_data)
 
 
 func _update_enemies(delta: float) -> void:
@@ -372,8 +375,18 @@ func _update_fx(delta: float) -> void:
 
 
 func _on_enemy_killed(e: Enemy) -> void:
-	# e.alive is already false. The controller tallies run gold off this signal.
-	EventBus.enemy_killed.emit(e.source_data, _wave_index)
+	# e.alive is already false. Route through the shared kill path so lifesteal
+	# applies identically to projectile and Nova kills.
+	_register_kill(e.source_data)
+
+
+## Single kill path: emit enemy_killed (the controller tallies run gold off this)
+## and apply lifesteal when the hero has it. Used by EVERY kill (enemy/boss,
+## projectile/Nova).
+func _register_kill(source_data: EnemyData) -> void:
+	EventBus.enemy_killed.emit(source_data, _wave_index)
+	if _lifesteal > 0:
+		_hero.heal(_lifesteal)
 
 
 func _get_enemy() -> Enemy:
