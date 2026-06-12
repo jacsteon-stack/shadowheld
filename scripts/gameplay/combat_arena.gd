@@ -316,7 +316,7 @@ func _update_projectiles(delta: float) -> void:
 						p.consume()
 
 
-## Move the boss toward center and apply its contact damage to the hero.
+## Move the boss toward center, apply contact damage, and fire summons on cue.
 func _update_boss(delta: float) -> void:
 	if not _boss.alive:
 		return
@@ -325,6 +325,26 @@ func _update_boss(delta: float) -> void:
 		if _boss.update_contact_timer(delta):
 			_spawn_damage_number(_hero.position, _boss.contact_damage, DMG_CONTACT)
 			_hero.take_damage(_boss.contact_damage)
+	if _boss.update_summon(delta):
+		_spawn_boss_summons()
+
+
+## Spawn m2_boss_summon_count adds on a ring around the boss, scaled through the
+## same floor/modifier path as a normal-wave enemy.
+func _spawn_boss_summons() -> void:
+	var count: int = maxi(0, _cfg.m2_boss_summon_count)
+	if count <= 0:
+		return
+	var id: String = _cfg.m2_boss_summon_archetype
+	if not EnemyRegistry.has(id):
+		return
+	var data: EnemyData = EnemyRegistry.get_data(id)
+	var spec: Dictionary = _scaled_spec(data, _wave_index)
+	var summon_radius: float = _boss.radius + _cfg.m1_enemy_radius * 4.0
+	for i: int in range(count):
+		var angle: float = TAU * float(i) / float(count)
+		var at: Vector2 = _boss.position + Vector2(cos(angle), sin(angle)) * summon_radius
+		_spawn_enemy(spec, at)
 
 
 ## Boss died: tally it as a kill and lifesteal off it like any enemy.
