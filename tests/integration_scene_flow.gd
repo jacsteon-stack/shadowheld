@@ -34,6 +34,7 @@ func _setup() -> bool:
 	bus.run_started.connect(func() -> void: _events.append("run_started"))
 	bus.run_ended.connect(func(died: bool) -> void: _events.append("run_ended:%s" % died))
 	bus.scene_transition_requested.connect(func(p: String) -> void: _events.append("transition:%s" % p))
+	bus.floor_started.connect(func(floor_number: int, _mods: PackedStringArray) -> void: _events.append("floor_started:%d" % floor_number))
 
 	var packed: PackedScene = load(BOOTSTRAP_PATH)
 	if packed == null:
@@ -85,9 +86,9 @@ func _process(_delta: float) -> bool:
 			if current != null and current.scene_file_path == RUN_PATH:
 				_advance("MainMenu → Run reached")
 		3:
-			# Combat scene builds its HUD on _ready; confirm the Nova button shows up
-			# and that run_started fired. Then we're done — combat itself is covered
-			# by integration_combat.gd.
+			# Combat scene builds its HUD on _ready; confirm a HUD button (Nova) shows
+			# up and that the run actually started a floor. Combat behaviour itself is
+			# covered by integration_combat.gd / integration_run_loop.gd.
 			var button: Button = _find_button(current_scene)
 			if button == null:
 				return false   # HUD not built yet
@@ -95,7 +96,11 @@ func _process(_delta: float) -> bool:
 				_fail("run_started did not fire on entering Run")
 				_finish()
 				return true
-			_advance("Run combat HUD present + run_started fired")
+			if not _events.has("floor_started:1"):
+				_fail("floor_started(1) did not fire on entering Run")
+				_finish()
+				return true
+			_advance("Run HUD present + run_started + floor_started(1) fired")
 		4:
 			_finish()
 			return true
@@ -136,6 +141,7 @@ func _finish() -> void:
 		"transition:" + MAIN_MENU_PATH,
 		"transition:" + RUN_PATH,
 		"run_started",
+		"floor_started:1",
 	]
 	for exp in expected_first:
 		if not _events.has(exp):
