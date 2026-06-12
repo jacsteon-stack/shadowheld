@@ -1,9 +1,15 @@
-## Combat HUD (M1). A CanvasLayer that subscribes to EventBus and renders HP,
-## wave progress, a gold ticker, an enemies-left pill, and the Nova button.
+## Combat HUD (M2). A CanvasLayer that subscribes to EventBus and renders HP,
+## floor, wave progress, an at-risk run-gold ticker, an enemies-left pill, a boss
+## HP bar, and the Nova button.
 ##
 ## Each element's position/scale/opacity comes from LAYOUT so a later
-## customizable-HUD pass (spec §18) is "feed a different dictionary", not a
-## rewrite. M1 ships this one default layout.
+## customizable-HUD pass (spec §11/§18) is "feed a different dictionary", not a
+## rewrite. M2 ships this one default layout.
+##
+## M2 changes vs M1: + floor indicator (floor_started), Wave N/10 (total comes
+## from wave_started), a boss HP bar (boss_spawned / boss_health_changed), and
+## the gold ticker now shows the at-risk run pool (run_gold_changed, not
+## currency_changed).
 class_name CombatHud
 extends CanvasLayer
 
@@ -12,22 +18,33 @@ signal nova_pressed
 ## Per-element layout. anchor is a Control preset; offset is from that anchor.
 const LAYOUT: Dictionary = {
 	"hp":       {"offset": Vector2(24, 20),   "scale": 1.0, "opacity": 1.0},
-	"wave":     {"offset": Vector2(0, 18),    "scale": 1.0, "opacity": 1.0},
+	"floor":    {"offset": Vector2(0, 18),    "scale": 1.0, "opacity": 1.0},
+	"wave":     {"offset": Vector2(0, 58),    "scale": 1.0, "opacity": 1.0},
 	"gold":     {"offset": Vector2(-24, 20),  "scale": 1.0, "opacity": 1.0},
 	"enemies":  {"offset": Vector2(24, 64),   "scale": 1.0, "opacity": 1.0},
+	"boss":     {"offset": Vector2(0, 104),   "scale": 1.0, "opacity": 1.0},
 	"nova":     {"offset": Vector2(0, -150),  "scale": 1.0, "opacity": 1.0},
 }
 
+const BOSS_BAR_SIZE: Vector2 = Vector2(640, 28)
+const BOSS_BAR_BG: Color = Color(0.15, 0.05, 0.06, 0.9)
+const BOSS_BAR_FILL: Color = Color(0.86, 0.2, 0.24, 1.0)
+
 var _hp_label: Label
+var _floor_label: Label
 var _wave_label: Label
 var _gold_label: Label
 var _enemies_label: Label
 var _nova_button: Button
 
+var _boss_bar_bg: ColorRect
+var _boss_bar_fill: ColorRect
+
 var _nova_cooldown: float = 6.0
 var _nova_ready_at: float = 0.0
 var _elapsed: float = 0.0
 var _total_waves: int = 1
+var _floor: int = 1
 
 
 func setup(cfg: BalanceConfig, total_waves: int) -> void:
@@ -37,9 +54,12 @@ func setup(cfg: BalanceConfig, total_waves: int) -> void:
 
 func _ready() -> void:
 	_hp_label = _make_label("hp", Control.PRESET_TOP_LEFT, HORIZONTAL_ALIGNMENT_LEFT)
+	_floor_label = _make_label("floor", Control.PRESET_CENTER_TOP, HORIZONTAL_ALIGNMENT_CENTER)
 	_wave_label = _make_label("wave", Control.PRESET_CENTER_TOP, HORIZONTAL_ALIGNMENT_CENTER)
 	_gold_label = _make_label("gold", Control.PRESET_TOP_RIGHT, HORIZONTAL_ALIGNMENT_RIGHT)
 	_enemies_label = _make_label("enemies", Control.PRESET_TOP_LEFT, HORIZONTAL_ALIGNMENT_LEFT)
+
+	_make_boss_bar()
 
 	_nova_button = Button.new()
 	_nova_button.text = "NOVA"
@@ -50,17 +70,22 @@ func _ready() -> void:
 
 	# Initial text + subscriptions.
 	_hp_label.text = "HP --/--"
+	_floor_label.text = "Floor %d" % _floor
 	_gold_label.text = "Gold 0"
 	_enemies_label.text = ""
 	_wave_label.text = ""
 
 	EventBus.player_health_changed.connect(_on_health)
+	EventBus.floor_started.connect(_on_floor_started)
+	EventBus.floor_cleared.connect(_on_floor_cleared)
 	EventBus.wave_started.connect(_on_wave_started)
 	EventBus.wave_cleared.connect(_on_wave_cleared)
-	EventBus.currency_changed.connect(_on_currency)
+	EventBus.run_gold_changed.connect(_on_run_gold_changed)
+	EventBus.boss_spawned.connect(_on_boss_spawned)
+	EventBus.boss_health_changed.connect(_on_boss_health_changed)
 
-	# Seed gold from the wallet's current balance.
-	_on_currency(Enums.CurrencyType.GOLD, 0, CurrencyWallet.get_balance(Enums.CurrencyType.GOLD))
+	# Run pool starts empty.
+	_on_run_gold_changed(0)
 
 
 func _process(delta: float) -> void:
@@ -78,6 +103,12 @@ func update_enemies_left(n: int) -> void:
 	_enemies_label.text = "%d left" % n
 
 
+## Set the floor indicator directly (also driven by floor_started).
+func set_floor(n: int) -> void:
+	_floor = n
+	_floor_label.text = "Floor %d" % n
+
+
 func _on_nova_pressed() -> void:
 	if _elapsed < _nova_ready_at:
 		return
@@ -89,6 +120,15 @@ func _on_health(current: int, maximum: int) -> void:
 	_hp_label.text = "HP %d/%d" % [current, maximum]
 
 
+func _on_floor_started(floor_number: int, _modifiers: PackedStringArray) -> void:
+	set_floor(floor_number)
+	_hide_boss_bar()
+
+
+func _on_floor_cleared(_floor_number: int) -> void:
+	_hide_boss_bar()
+
+
 func _on_wave_started(wave_number: int, total_waves: int) -> void:
 	_total_waves = total_waves
 	_wave_label.text = "Wave %d/%d" % [wave_number, total_waves]
@@ -98,9 +138,50 @@ func _on_wave_cleared(_wave_number: int) -> void:
 	pass
 
 
-func _on_currency(type: int, _old_value: int, new_value: int) -> void:
-	if type == Enums.CurrencyType.GOLD:
-		_gold_label.text = "Gold %d" % new_value
+func _on_run_gold_changed(run_pool: int) -> void:
+	_gold_label.text = "Gold %d" % run_pool
+
+
+func _on_boss_spawned(max_hp: int) -> void:
+	_boss_bar_bg.visible = true
+	_boss_bar_fill.visible = true
+	_set_boss_fill(max_hp, max_hp)
+
+
+func _on_boss_health_changed(current: int, maximum: int) -> void:
+	_set_boss_fill(current, maximum)
+	if current <= 0:
+		_hide_boss_bar()
+
+
+func _set_boss_fill(current: int, maximum: int) -> void:
+	var frac: float = 0.0
+	if maximum > 0:
+		frac = clampf(float(current) / float(maximum), 0.0, 1.0)
+	_boss_bar_fill.size = Vector2(BOSS_BAR_SIZE.x * frac, BOSS_BAR_SIZE.y)
+
+
+func _hide_boss_bar() -> void:
+	_boss_bar_bg.visible = false
+	_boss_bar_fill.visible = false
+
+
+func _make_boss_bar() -> void:
+	_boss_bar_bg = ColorRect.new()
+	_boss_bar_bg.color = BOSS_BAR_BG
+	_boss_bar_bg.custom_minimum_size = BOSS_BAR_SIZE
+	_boss_bar_bg.size = BOSS_BAR_SIZE
+	_apply_layout(_boss_bar_bg, "boss", Control.PRESET_CENTER_TOP)
+	_boss_bar_bg.position += Vector2(-BOSS_BAR_SIZE.x * 0.5, 0)
+	_boss_bar_bg.visible = false
+	add_child(_boss_bar_bg)
+
+	_boss_bar_fill = ColorRect.new()
+	_boss_bar_fill.color = BOSS_BAR_FILL
+	_boss_bar_fill.size = BOSS_BAR_SIZE
+	_boss_bar_fill.position = _boss_bar_bg.position
+	_boss_bar_fill.visible = false
+	add_child(_boss_bar_fill)
 
 
 func _make_label(key: String, preset: int, align: int) -> Label:
