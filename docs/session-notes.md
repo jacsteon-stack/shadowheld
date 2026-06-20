@@ -277,3 +277,49 @@ Re-run the per-phase executor (pattern saved this session; or drive manually). E
 Then: **final whole-branch code review** (catch-all for the no-unit-test arena/controller/UI tasks + the unconfirmed last review) → `superpowers:finishing-a-development-branch` (merge to `main`). In-editor F5 visual smoke + on-device APK remain the standing manual/device checks (not headless).
 
 **Phase F (27–31) is where any latent arena/controller wiring bug surfaces** — Task 29 drives the real loop. If it fails, debug back into the arena/controller (the unit suite can't catch behavioural bugs there). Executor invokes godot with `--path "<repo>"`; never `--check-only`.
+
+---
+
+## 2026-06-20 — M2 roguelite vertical slice: build + headless verification COMPLETE (Tasks 24–31)
+
+Branch **`feat/m2-roguelite-vertical-slice`** (NOT yet merged). **HEAD `9b2b4cc`.** All 31 plan tasks are built, verified headless, and committed. This session resumed from "Task 24" but found Tasks 24–28 already landed (git was ahead of the stale notes); the real remaining work was **Task 29 (the run-loop proof), 30 (suite run), 31 (these notes)**. The single-fight M1 arena is now a **roguelite run loop**.
+
+### What M2 is
+
+Enter the Run scene → **floor 1**: 10 waves of **mixed archetypes** (`swarmer`/`runner`/`brute`), scaled by floor + 1–2 rolled **floor modifiers** (`frenzy`/`toughened`/`horde`/`savage`/`bounty`). After **wave 5** and **wave 10** the player **picks 1 of 3 upgrade cards** (8-card pool, stacks into a `HeroStatBlock`; pick measurably changes the hero). **Wave 10 is a boss** with a telegraphed **Summon** mechanic. Boss dies → **Continue** (next floor, harder) or **Retreat** (end run). Gold earned during a run accrues to an at-risk **run pool** (not the wallet); **Retreat banks 100%**, **Death banks 50%** into the persistent `CurrencyWallet`. Run end → reward summary → MainMenu.
+
+### Architecture (delta on M1)
+
+- **`CombatArena` is controller-driven**: no internal wave auto-advance, no win/lose detection. `configure(cfg, play_rect)`; `begin_floor(plan, modifiers, stat_block)` / `start_wave(i)` / `tick(delta)` / `current_wave_cleared()` / `hero_alive()`; multishot+pierce fire; boss wave + add-spawning. No unit tests by design — behaviour proven by `integration_run_loop.gd`.
+- **`RunController`** owns the run state machine (`FLOOR_INTRO → FIGHTING → CARD_PICK → BOSS → FLOOR_END → ENDED`), tallies kill gold into `RunState.run_gold`, emits `run_gold_changed`, banks on end. Test seam `injected_seed` for determinism.
+- **Pure helpers** (headlessly unit-tested): `RunEconomy`, `FloorScaling`, `FloorModifiers`, `HeroStatBlock`, `CardPool`, `FloorGenerator`, `EnemyRegistry`, `BossSummonTimer`.
+- **New nodes**: `Boss`, `RunState`, `ChoiceCardOverlay`, `FloorEndOverlay`. **Extended**: `Hero.apply_stats()`/`heal()`, `Projectile` pierce + already-hit guard, `CombatHud` (floor / `Wave N/10` / boss HP bar / run-gold ticker).
+- **Economy change**: `CurrencyWallet` no longer auto-credits on `enemy_killed`; it is a pure view over `SaveSystem.current` and moves only on bank.
+- **+7 EventBus signals**: `floor_started`, `floor_cleared`, `boss_spawned`, `boss_health_changed`, `card_chosen`, `run_gold_changed`, `run_banked`.
+
+### Verification (all headless, green)
+
+- **Unit suite: `Total tests: 196`, `Failures: 0`** — `godot --headless --path . tests/test_runner.tscn`.
+- `tests/integration_run_loop.gd` → exit 0 ("Run-loop integration OK.") — 28/28 asserts: 10 waves floor 1 (3 distinct archetypes killed), card picks after waves 5 & 10 (first pick `overcharge` moved `nova_damage` 40→52, proving `effective()` changed), boss spawns + summons, `floor_cleared(1)`, Continue → floor 2 HP 10→12, Retreat banks 100% of 68, Death banks 50% of 0.
+- `tests/integration_combat.gd` → exit 0 ("Combat (run-pool) integration OK.").
+- `tests/integration_scene_flow.gd` → exit 0 ("Integration smoke OK.").
+- `tests/verify_tres.gd` → exit 0 (the "1 resource still in use at exit" line is the pre-existing benign M0 shutdown warning, not a failure). Save round-trip write/read → exit 0.
+
+### Task 29 — two test-harness fixes vs the plan's never-run draft (production code untouched)
+
+The plan authored `integration_run_loop.gd` but it had never executed. Two bugs were in the **test harness only** — every production behaviour was already correct (proven by the other 24 asserts):
+1. **Card-effect assert was over-narrow.** It compared only `effective()["damage"]`, but just 1 of 8 cards (`honed_edge`) moves damage; seed 1337 draws `overcharge` first. Fixed to compare the **full `effective()` dict** (seed-independent — every card moves some field), via an explicit value-compare helper (not reliant on `Dictionary ==` semantics).
+2. **Stale wallet baseline.** `_wallet_before` was captured *before* `_start_controller` called `load_game()` on a fresh save root, which resets the wallet view (a pure view over `SaveSystem.current`) to 0 — so sub-run C carried sub-run B's banked 68 as a stale baseline (`delta=-68`). Fixed to capture the baseline *post-load*.
+
+Minor note for the whole-branch review: sub-run C's death config kills the hero on wave 1 before any kill, so its pool is 0 and the 50% bank is `floor(0×0.5)=0` — it proves the **death→`run_banked(died=true)`→wallet wiring** but not the halving arithmetic; that arithmetic is covered by `test_run_economy.gd`.
+
+### Gotchas carried / found
+
+- **`--script` deferred load** (M1 lesson, load-bearing): integration scripts `load()` `RunController`/`FloorGenerator`/`FloorScaling`/`EnemyRegistry` at RUNTIME inside the running tree, never as compile-time globals.
+- **`--check-only` still HANGS** (exit 124) on 4.6.x — never use it. Use `godot --headless --path . --import` to regenerate the class cache, then run the suite.
+- New `class_name` scripts won't resolve until `--import` runs once; repo **tracks** `.gd.uid` sidecars — `git add` them; never commit `.godot/`, `builds/`, `.claude/`.
+- **`floor` is a GDScript builtin** — `FloorScaling`/`FloorGenerator` use `floor_n`.
+
+### How to resume
+
+M2 is built + verified headless. Next: **final whole-branch code review**, then `superpowers:finishing-a-development-branch` (merge/PR for `feat/m2-roguelite-vertical-slice`). Standing manual/device checks (not headless): in-editor F5 visual smoke (floor banner, card overlay, boss HP bar, continue/retreat, reward summary); on-device APK smoke. M3 (gear/affixes/talents/relics + Essence/Scrap + gold shop + headless balance sim) is the next milestone.
