@@ -168,3 +168,42 @@ func m2_validate() -> void:
 	m2_multishot_spread_deg = maxf(0.0, m2_multishot_spread_deg)
 
 	m2_death_bank_fraction = clampf(m2_death_bank_fraction, 0.0, 1.0)
+
+
+# -------- M3a meta loop (spec §13; first-pass, tuned later by the balance sim) --------
+
+## Essence reward formula knobs (EssenceReward.essence_for_run).
+@export var m3_essence_base: int = 5
+@export var m3_essence_per_floor: int = 10
+@export var m3_essence_per_wave: int = 1
+@export var m3_essence_per_boss: int = 15
+
+## Permanent-track per-level steps (MetaUpgrades.apply_to_stat_block / essence_find_mult).
+@export var m3_meta_hp_step: int = 10
+@export_range(0.0, 2.0, 0.01) var m3_meta_damage_step: float = 0.05
+@export_range(0.0, 2.0, 0.01) var m3_meta_fire_rate_step: float = 0.03
+@export_range(0.0, 2.0, 0.01) var m3_meta_nova_damage_step: float = 0.06
+@export_range(0.0, 2.0, 0.01) var m3_meta_essence_find_step: float = 0.05
+
+## Track level cap and the geometric cost curve (MetaUpgrades.cost).
+@export var m3_meta_max_level: int = 10
+@export var m3_meta_cost_base: int = 20
+@export_range(1.0, 4.0, 0.01) var m3_meta_cost_growth: float = 1.6
+
+
+## Clamp M3a meta-loop knobs after deserialisation / test mutation.
+func m3_validate() -> void:
+	m3_essence_base = maxi(0, m3_essence_base)
+	m3_essence_per_floor = maxi(0, m3_essence_per_floor)
+	m3_essence_per_wave = maxi(0, m3_essence_per_wave)
+	m3_essence_per_boss = maxi(0, m3_essence_per_boss)
+
+	m3_meta_hp_step = maxi(0, m3_meta_hp_step)
+	m3_meta_damage_step = maxf(0.0, m3_meta_damage_step)
+	m3_meta_fire_rate_step = maxf(0.0, m3_meta_fire_rate_step)
+	m3_meta_nova_damage_step = maxf(0.0, m3_meta_nova_damage_step)
+	m3_meta_essence_find_step = maxf(0.0, m3_meta_essence_find_step)
+
+	m3_meta_max_level = maxi(1, m3_meta_max_level)
+	m3_meta_cost_base = maxi(0, m3_meta_cost_base)
+	m3_meta_cost_growth = maxf(1.0, m3_meta_cost_growth)
