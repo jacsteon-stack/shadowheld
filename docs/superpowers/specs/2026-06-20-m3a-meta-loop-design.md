@@ -59,7 +59,7 @@ static func essence_for_run(floors_cleared:int, waves_cleared:int, bosses_killed
 		+ cfg.m3_essence_per_boss  * bosses_killed
 	return int(floor(float(raw) * maxf(0.0, find_mult)))
 ```
-- `floors_cleared` = floors fully cleared (boss killed). `bosses_killed` = same count (one boss/floor) — kept distinct so the formula can weight a boss kill separately. `waves_cleared` = total non-? waves cleared across all floors, **including** waves cleared on the floor where the hero died (partial-progress credit → "scaled to depth").
+- `floors_cleared` = floors fully cleared (boss killed). `bosses_killed` = same count (one boss/floor) — kept distinct so the formula can weight a boss kill separately. `waves_cleared` = total **non-boss** waves cleared across all floors, including partial progress on the floor where the hero died (so a death still pays Essence, "scaled to depth"). The boss wave is credited once via the per-boss term — it is NOT also counted in `waves_cleared` (no double-count).
 - Awarded on **every** run end. Death still pays (you cleared waves before dying), satisfying "dying upgrades you."
 - `find_mult` = `MetaUpgrades.essence_find_mult(levels, cfg)` (the Attunement track).
 
@@ -108,7 +108,7 @@ sb.nova_damage_mult += level_of(overcharge) * m3_meta_nova_damage_step
 `RunState` gains tallies (default 0): `floors_cleared`, `waves_cleared`, `bosses_killed`.
 
 - **Run start** (`RunController._ready`, after `run_state = RunState.new(seed)` and before `_begin_floor`): read `meta_levels` from `SaveSystem.current.meta_upgrade_levels`; `MetaUpgrades.apply_to_stat_block(meta_levels, run_state.stat_block, _cfg)`; cache `_essence_find_mult = MetaUpgrades.essence_find_mult(meta_levels, _cfg)`. (Because the HUD nova-cooldown sync at floor start already reads `effective()`, the permanent layer is reflected everywhere automatically.)
-- **Tallies**: in `_on_wave_cleared`, `run_state.waves_cleared += 1`; when the cleared wave is the boss wave (`floor_cleared` path), `run_state.floors_cleared += 1` and `run_state.bosses_killed += 1`.
+- **Tallies**: in `_on_wave_cleared`, a non-boss wave does `run_state.waves_cleared += 1`; the boss wave (`floor_cleared` path) does `run_state.floors_cleared += 1` and `run_state.bosses_killed += 1` instead (so a full floor = `m2_waves_per_floor - 1` waves + 1 boss).
 - **Run end** (`RunController._end_run`, after the existing gold bank): 
   ```
   var essence := EssenceReward.essence_for_run(run_state.floors_cleared, run_state.waves_cleared,
