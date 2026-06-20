@@ -2,6 +2,26 @@
 extends TestCase
 
 
+func test_v0_to_v1_adds_gems_default_zero_and_preserves_other_currencies() -> void:
+	# Single-hop: calls the v0→v1 step directly so schema_version lands on 1, not 2.
+	var v0: Dictionary = {
+		"schema_version": 0,
+		"currencies": {
+			"gold": 500,
+			"scrap": 20,
+			"essence": 5,
+		},
+	}
+
+	var migrated: Dictionary = SaveMigrator._migrate_v0_to_v1(v0)
+
+	assert_eq(1, migrated["schema_version"], "single v0→v1 hop must land on v1")
+	assert_eq(500, migrated["currencies"]["gold"], "gold must be preserved")
+	assert_eq(20, migrated["currencies"]["scrap"], "scrap must be preserved")
+	assert_eq(5, migrated["currencies"]["essence"], "essence must be preserved")
+	assert_eq(0, migrated["currencies"]["gems"], "gems must be added with default 0")
+
+
 func test_v0_to_v2_chains_and_preserves_currencies() -> void:
 	# v0 has no gems and no meta layer; the full chain must add both, bump to v2,
 	# and leave the real currency values untouched.
