@@ -300,7 +300,7 @@ Enter the Run scene → **floor 1**: 10 waves of **mixed archetypes** (`swarmer`
 ### Verification (all headless, green)
 
 - **Unit suite: `Total tests: 196`, `Failures: 0`** — `godot --headless --path . tests/test_runner.tscn`.
-- `tests/integration_run_loop.gd` → exit 0 ("Run-loop integration OK.") — 28/28 asserts: 10 waves floor 1 (3 distinct archetypes killed), card picks after waves 5 & 10 (first pick `overcharge` moved `nova_damage` 40→52, proving `effective()` changed), boss spawns + summons, `floor_cleared(1)`, Continue → floor 2 HP 10→12, Retreat banks 100% of 68, Death banks 50% of 0.
+- `tests/integration_run_loop.gd` → exit 0 ("Run-loop integration OK.") — full-run asserts: 10 waves floor 1 (3 distinct archetypes killed); card picks after waves 5 & 10 (sub-run A forces `quick_nova` first, proving the LIVE nova cooldown drops 6.0→5.1 through card→controller→HUD, plus `effective()` changed); boss spawns + summons; `floor_cleared(1)`; Continue → floor 2 HP 10→12; Retreat banks 100% of 68; **Death banks 50% of a non-zero pool (9 of 18)** — die-at-unkillable-boss config, so the halving is genuinely exercised.
 - `tests/integration_combat.gd` → exit 0 ("Combat (run-pool) integration OK.").
 - `tests/integration_scene_flow.gd` → exit 0 ("Integration smoke OK.").
 - `tests/verify_tres.gd` → exit 0 (the "1 resource still in use at exit" line is the pre-existing benign M0 shutdown warning, not a failure). Save round-trip write/read → exit 0.
@@ -311,7 +311,15 @@ The plan authored `integration_run_loop.gd` but it had never executed. Two bugs 
 1. **Card-effect assert was over-narrow.** It compared only `effective()["damage"]`, but just 1 of 8 cards (`honed_edge`) moves damage; seed 1337 draws `overcharge` first. Fixed to compare the **full `effective()` dict** (seed-independent — every card moves some field), via an explicit value-compare helper (not reliant on `Dictionary ==` semantics).
 2. **Stale wallet baseline.** `_wallet_before` was captured *before* `_start_controller` called `load_game()` on a fresh save root, which resets the wallet view (a pure view over `SaveSystem.current`) to 0 — so sub-run C carried sub-run B's banked 68 as a stale baseline (`delta=-68`). Fixed to capture the baseline *post-load*.
 
-Minor note for the whole-branch review: sub-run C's death config kills the hero on wave 1 before any kill, so its pool is 0 and the 50% bank is `floor(0×0.5)=0` — it proves the **death→`run_banked(died=true)`→wallet wiring** but not the halving arithmetic; that arithmetic is covered by `test_run_economy.gd`.
+### Whole-branch review (2026-06-20) — 10-agent fan-out, then fixes
+
+A final whole-branch review ran 10 dimension reviewers over the full branch diff, adversarially verified each finding, and synthesized a verdict: **`merge_after_fixes`, 0 blockers**. The confirmed findings were fixed (re-reviewed by 3 independent adversarial agents → CORRECT-AND-COMPLETE / ROBUST-AND-NONVACUOUS / regression-PASS):
+
+- **Major (production bug) — `quick_nova` was a no-op end to end.** `HeroStatBlock.effective()` produced a `nova_cooldown` key no runtime consumer read; the live cooldown gate is owned by `CombatHud` (set once in `setup()`) and was never refreshed after a card pick. `overcharge` worked because `nova_damage` IS read by `CombatArena.apply_stat_block` — the asymmetry was the tell. **Fixed** (`53251ad`): `CombatHud.set_nova_cooldown()`/`nova_cooldown_seconds()`; `RunController._sync_hud_nova_cooldown()` pushes `effective()["nova_cooldown"]` to the HUD after every card pick and at floor start.
+- **Major (vacuous test) — death-path 50% banking asserted only against a 0 pool.** The old `_death_config` killed the hero before any kill, so `floor(0×0.5)==0` held for ANY fraction (mutation-proof-negative). **Fixed** (`629484d`): the hero now banks waves 1–9 then dies at an unkillable, one-shot-contact boss (pool=18, banked=9); `_verify_c` guards `pool_peak>=2` and asserts the halving is distinct from 0% and 100%. Mutation-tested: death-fraction 1.0/0.0/0.6 are all now caught.
+- **Major (missing coverage) — no test proved `quick_nova` affects live cadence.** Closed by the forced-`quick_nova` assertion above.
+
+**Deferred minors (all reviewer-confirmed defer-ok; none merge-blocking):** boss-summon adds aren't isolated in an integration assert (summon archetype `runner` overlaps floor archetypes); `CombatArena._rng` is unseeded for cosmetic spawn-ring angles (FloorPlan determinism is satisfied; pre-existing M1 pattern); projectile tunneling margin is thin only at the test `TICK` (60Hz game is safe); HUD label *text* isn't asserted. **M3 ticket worth filing:** the projectile already-hit guard keys on `get_instance_id()`, which the enemy pool reuses — a still-flying pierced projectile could skip a recycled enemy (needs pierce + same-tick recycle + path overlap; narrow, non-blocking). Cheap fix: bump a per-spawn generation token on `Enemy.spawn()` and gate `has_hit`/`record_hit` on it.
 
 ### Gotchas carried / found
 
@@ -322,4 +330,4 @@ Minor note for the whole-branch review: sub-run C's death config kills the hero 
 
 ### How to resume
 
-M2 is built + verified headless. Next: **final whole-branch code review**, then `superpowers:finishing-a-development-branch` (merge/PR for `feat/m2-roguelite-vertical-slice`). Standing manual/device checks (not headless): in-editor F5 visual smoke (floor banner, card overlay, boss HP bar, continue/retreat, reward summary); on-device APK smoke. M3 (gear/affixes/talents/relics + Essence/Scrap + gold shop + headless balance sim) is the next milestone.
+M2 is built + verified headless **and the final whole-branch review is done** (majors fixed, re-reviewed clean — see above). The branch is ready to finish: `superpowers:finishing-a-development-branch` (merge/PR for `feat/m2-roguelite-vertical-slice` → `main`). Standing manual/device checks (not headless): in-editor F5 visual smoke (floor banner, card overlay, boss HP bar, continue/retreat, reward summary); on-device APK smoke. M3 (gear/affixes/talents/relics + Essence/Scrap + gold shop + headless balance sim) is the next milestone; carry the projectile instance-id-reuse guard ticket into it.
