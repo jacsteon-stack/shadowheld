@@ -9,7 +9,8 @@ class_name SaveData
 extends RefCounted
 
 ## Current schema version authored in code. Bump on every shape change.
-const CURRENT_SCHEMA_VERSION: int = 1
+## v2 (M3a): adds `meta_upgrade_levels` for the permanent meta-progression layer.
+const CURRENT_SCHEMA_VERSION: int = 2
 
 var schema_version: int = CURRENT_SCHEMA_VERSION
 
@@ -22,6 +23,10 @@ var total_play_seconds: int = 0
 var last_saved_unix_ms: int = 0
 var ascension_level: int = 0
 var essence_lifetime: int = 0
+
+## M3a meta-progression: permanent upgrade levels keyed by MetaUpgrades.TRACK_IDS.
+## track_id:String -> level:int. hydrate() backfills every track to 0.
+var meta_upgrade_levels: Dictionary = {}
 
 
 ## Factory for a brand-new save. Already hydrated.
@@ -39,6 +44,9 @@ func hydrate() -> void:
 		var key: String = Enums.CURRENCY_TYPE_KEYS[type]
 		if not currencies.has(key):
 			currencies[key] = 0
+	for track_id: String in MetaUpgrades.TRACK_IDS:
+		if not meta_upgrade_levels.has(track_id):
+			meta_upgrade_levels[track_id] = 0
 
 
 ## Convert to a plain Dictionary suitable for JSON.stringify.
@@ -50,6 +58,7 @@ func to_dict() -> Dictionary:
 		"last_saved_unix_ms": last_saved_unix_ms,
 		"ascension_level": ascension_level,
 		"essence_lifetime": essence_lifetime,
+		"meta_upgrade_levels": meta_upgrade_levels.duplicate(),
 	}
 
 
@@ -62,6 +71,7 @@ static func from_dict(d: Dictionary) -> SaveData:
 	data.last_saved_unix_ms = int(d.get("last_saved_unix_ms", 0))
 	data.ascension_level = int(d.get("ascension_level", 0))
 	data.essence_lifetime = int(d.get("essence_lifetime", 0))
+	data.meta_upgrade_levels = (d.get("meta_upgrade_levels", {}) as Dictionary).duplicate()
 	data.hydrate()
 	return data
 
