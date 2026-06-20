@@ -62,3 +62,11 @@ signal run_gold_changed(run_pool: int)
 
 ## Emitted once at run end, just before run_ended, after banking into the wallet.
 signal run_banked(amount: int, died: bool)
+
+## Essence granted at run end (M3a). Emitted once by RunController._end_run,
+## after the wallet grant. `amount` is the EssenceReward.essence_for_run value.
+signal essence_earned(amount: int)
+
+## A permanent meta upgrade was bought (M3a). Emitted by MetaUpgradeScreen on a
+## successful purchase. `new_level` is the track's level AFTER the buy.
+signal meta_upgrade_purchased(track_id: String, new_level: int)
