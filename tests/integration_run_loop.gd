@@ -46,6 +46,9 @@ var _killed_archetypes: Dictionary = {} # archetype id -> true (mixed-archetype 
 var _hero_eff_before_card: Dictionary = {}
 var _hero_eff_after_card: Dictionary = {}
 var _card_pick_count: int = 0
+# Live-cadence proof: the HUD owns the nova cooldown gate; quick_nova must shorten it.
+var _hud_nova_cd_before: float = -1.0
+var _hud_nova_cd_after: float = -1.0
 
 # Cross-run captures.
 var _floor1_sample_hp: int = -1
@@ -165,13 +168,19 @@ func _auto_pick_card_capturing() -> void:
 		var id: String = overlay.first_card_id()
 		if id == "":
 			return
-		# Capture the hero's full effective() dict immediately around the FIRST pick.
+		# FIRST pick: force quick_nova so we prove END TO END that the upgrade
+		# shortens the LIVE nova cooldown (card -> RunController -> HUD gate), not
+		# just the stat-block fold. Also capture the hero's full effective() dict
+		# around the pick (it must change — quick_nova moves nova_cooldown).
 		if _card_pick_count == 0:
+			id = "quick_nova"
 			_hero_eff_before_card = _hero_effective()
+			_hud_nova_cd_before = _hud_nova_cooldown()
 		overlay.card_picked.emit(id)
 		_card_pick_count += 1
 		if _card_pick_count == 1:
 			_hero_eff_after_card = _hero_effective()
+			_hud_nova_cd_after = _hud_nova_cooldown()
 
 
 func _auto_continue_once() -> void:
@@ -229,6 +238,15 @@ func _on_enemy_killed(data: EnemyData, _wave_n: int) -> void:
 		_killed_archetypes[data.id] = true
 
 
+## The live nova cooldown the HUD gate enforces (RunController syncs this from the
+## hero's effective() after every card pick). -1.0 if the HUD seam is missing.
+func _hud_nova_cooldown() -> float:
+	var hud: Object = _controller.get("_hud")
+	if hud == null or not hud.has_method("nova_cooldown_seconds"):
+		return -1.0
+	return hud.nova_cooldown_seconds()
+
+
 func _hero_effective() -> Dictionary:
 	# RunController exposes the live RunState; recompute effective() so the assert
 	# reads the same path the arena re-seeds the hero from.
@@ -264,6 +282,8 @@ func _reset_logs() -> void:
 	_card_pick_count = 0
 	_hero_eff_before_card = {}
 	_hero_eff_after_card = {}
+	_hud_nova_cd_before = -1.0
+	_hud_nova_cd_after = -1.0
 	_floor1_sample_hp = -1
 	_floor2_sample_hp = -1
 	_ticks = 0
@@ -327,26 +347,32 @@ func _run_config() -> BalanceConfig:
 	return c
 
 
-## Death config: glass hero, enemies reach + kill it fast, so the run ends via hero
-## death (50% bank) before any floor end.
+## Death config: the hero one-shots the crawling floor enemies and banks waves 1-9
+## of gold, then reaches the wave-10 boss — which has an unkillable HP pool and a
+## one-shot contact hit — and dies there. So the run ends via DEATH (50% bank) with
+## a NON-ZERO pool, exercising the halving for real. (The earlier draft killed the
+## hero before any kill, so pool==0 and floor(0*0.5)==0 held for ANY fraction —
+## a vacuous assertion; whole-branch review caught it.)
 func _death_config() -> BalanceConfig:
 	var c := BalanceConfig.new()
 	c.gold_cap = 1_000_000_000
-	c.m1_hero_max_hp = 1                  # one contact kills
-	c.m1_hero_damage = 100000            # still bank some gold from early kills
+	c.m1_hero_max_hp = 1000               # survives the crawling floor enemies...
+	c.m1_hero_damage = 100000            # ...and one-shots them (banks their gold)
 	c.m1_hero_fire_interval = 0.05
 	c.m1_projectile_speed = 320.0
-	c.m1_enemy_speed_px_per_unit = 100000.0  # reach the hero immediately
+	c.m1_enemy_speed_px_per_unit = 1.0   # crawl: floor waves 1-9 clear cleanly
 	c.m1_enemy_contact_interval = 0.05
 	c.m1_base_enemy_count = 2
 	c.m1_enemy_count_step = 0
 	c.m1_spawn_interval = 0.05
 	c.m1_validate()
 	c.m2_waves_per_floor = 10
-	c.m2_mods_per_floor_min = 0
+	c.m2_mods_per_floor_min = 0          # no modifiers: clean gold tally (x1.0)
 	c.m2_mods_per_floor_max = 0
-	c.m2_boss_base_hp = 1
-	c.m2_boss_summon_count = 0
+	c.m2_boss_base_hp = 1_000_000_000    # the hero cannot kill the boss...
+	c.m2_boss_contact_damage = 100000   # ...and the boss one-shots the hero
+	c.m2_boss_move_speed_units = 1000.0  # boss rushes the center and reaches the hero
+	c.m2_boss_summon_count = 0           # no adds to muddy the kill tally
 	c.m2_card_draw_count = 3
 	c.m2_death_bank_fraction = 0.5
 	c.m2_validate()
@@ -378,6 +404,13 @@ func _verify_a() -> void:
 	_assert(not _hero_eff_before_card.is_empty() and not _hero_eff_after_card.is_empty(), "captured hero effective() around first card pick")
 	_assert(_effective_changed(_hero_eff_before_card, _hero_eff_after_card),
 		"card pick changed hero effective() (before=%s after=%s)" % [str(_hero_eff_before_card), str(_hero_eff_after_card)])
+
+	# The forced quick_nova pick shortened the LIVE nova cooldown the HUD gate
+	# enforces — proves card -> RunController._sync_hud_nova_cooldown -> HUD, not
+	# just the stat-block fold (which no runtime consumer read before this fix).
+	_assert(_hud_nova_cd_before > 0.0 and _hud_nova_cd_after > 0.0, "captured live HUD nova cooldown around first pick")
+	_assert(_hud_nova_cd_after < _hud_nova_cd_before,
+		"quick_nova shortened the live nova cooldown (%.2f -> %.2f)" % [_hud_nova_cd_before, _hud_nova_cd_after])
 
 	# Boss spawned and the floor cleared.
 	_assert(_boss_spawned_log.size() >= 1, "boss_spawned fired (count=%d)" % _boss_spawned_log.size())
@@ -412,12 +445,17 @@ func _verify_c() -> void:
 	var pool_peak: int = 0
 	for v: int in _run_gold_log:
 		pool_peak = maxi(pool_peak, v)
+	# Non-vacuous: the hero must have banked a real pool BEFORE dying, so the 50%
+	# halving produces a non-zero result that actually differs from 0% and 100%.
+	_assert(pool_peak >= 2, "death run accrued a non-trivial pool before dying (peak=%d)" % pool_peak)
 	_assert(_banked_log.size() == 1, "exactly one run_banked on death, got %s" % str(_banked_log))
 	if _banked_log.size() == 1:
 		var amount: int = _banked_log[0][0]
 		var died: bool = _banked_log[0][1]
 		_assert(died == true, "death: died==true, got %s" % str(died))
 		var expected: int = int(floor(float(pool_peak) * 0.5))
+		_assert(expected > 0 and expected < pool_peak,
+			"death-bank is a real halving, distinct from 0%% and 100%% (expected=%d, pool=%d)" % [expected, pool_peak])
 		_assert(amount == expected, "death banks 50%% of pool (banked=%d, expected=%d, pool=%d)" % [amount, expected, pool_peak])
 		_assert(_gold() == _wallet_before + amount,
 			"wallet GOLD delta == 50%% bank on death (delta=%d, expected=%d)" % [_gold() - _wallet_before, expected])
