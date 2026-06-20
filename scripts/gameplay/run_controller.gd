@@ -92,6 +92,7 @@ func _begin_floor() -> void:
 	_modifiers = FloorModifiers.new(plan.modifiers, _cfg)
 	EventBus.floor_started.emit(run_state.floor, plan.modifiers)
 	_arena.begin_floor(plan, _modifiers, run_state.stat_block)
+	_sync_hud_nova_cooldown()
 	_wave = 1
 	_arena.start_wave(1)
 	_phase = RunPhase.BOSS if _wave == _cfg.m2_waves_per_floor else RunPhase.FIGHTING
@@ -141,6 +142,7 @@ func _on_card_picked(card_id: String) -> void:
 		return
 	CardPool.apply(card_id, run_state.stat_block, _cfg)
 	_arena.apply_stat_block(run_state.stat_block)
+	_sync_hud_nova_cooldown()
 	if card_id == "vitality":
 		_arena.hero_heal(_cfg.m2_card_max_hp_step)
 	EventBus.card_chosen.emit(card_id)
@@ -153,6 +155,14 @@ func _resume_after_card() -> void:
 		_open_floor_end()
 	else:
 		_advance_wave()
+
+
+## Push the hero's current effective() Nova cooldown into the HUD, which owns the
+## live cooldown gate. Without this the quick_nova card lowers nova_cooldown_mult
+## but the in-game cooldown stays pinned at cfg.m1_nova_cooldown.
+func _sync_hud_nova_cooldown() -> void:
+	var eff: Dictionary = run_state.stat_block.effective(_cfg)
+	_hud.set_nova_cooldown(float(eff["nova_cooldown"]))
 
 
 # -------- floor end + banking --------

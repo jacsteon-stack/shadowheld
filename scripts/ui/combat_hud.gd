@@ -52,6 +52,19 @@ func setup(cfg: BalanceConfig, total_waves: int) -> void:
 	_total_waves = total_waves
 
 
+## The live Nova cooldown the gate enforces, in seconds. RunController pushes the
+## hero's effective() nova_cooldown here after every card pick / floor start so the
+## quick_nova upgrade actually shortens the in-game cooldown (the gate is owned
+## here, not by the arena). Clamped to a sane floor.
+func set_nova_cooldown(seconds: float) -> void:
+	_nova_cooldown = maxf(0.5, seconds)
+
+
+## Current live Nova cooldown in seconds (the value the gate uses).
+func nova_cooldown_seconds() -> float:
+	return _nova_cooldown
+
+
 func _ready() -> void:
 	_hp_label = _make_label("hp", Control.PRESET_TOP_LEFT, HORIZONTAL_ALIGNMENT_LEFT)
 	_floor_label = _make_label("floor", Control.PRESET_CENTER_TOP, HORIZONTAL_ALIGNMENT_CENTER)
