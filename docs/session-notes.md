@@ -331,3 +331,28 @@ A final whole-branch review ran 10 dimension reviewers over the full branch diff
 ### How to resume
 
 **M2 is COMPLETE and MERGED to `main`** (2026-06-20, clean fast-forward to `1aa7c62`; the `feat/m2-roguelite-vertical-slice` branch was deleted afterward). Build + headless verification + final whole-branch review (majors fixed, re-reviewed clean — see above) all done; suite 196/0 and all integration scripts green on `main`. Standing manual/device checks (not headless): in-editor F5 visual smoke (floor banner, card overlay, boss HP bar, continue/retreat, reward summary); on-device APK smoke. M3 (gear/affixes/talents/relics + Essence/Scrap + gold shop + headless balance sim) is the next milestone; carry the projectile instance-id-reuse guard ticket into it.
+
+---
+
+## 2026-06-20 — M3 started; M3a (core meta loop) IN PROGRESS — paused after Phase B
+
+M3 was **decomposed** into sub-milestones (each its own spec→plan→build): **M3a core meta loop** → M3b gear → M3c talents tree → M3d relics. Building **M3a first** on branch **`feat/m3a-meta-loop`** (off `main` @ `2b67e55`; NOT merged).
+
+### What M3a is
+
+Essence earned per run by depth (`base + per_floor·floors + per_wave·waves + per_boss·bosses`, ×Essence-Find), paid on **retreat AND death** (so dying still advances you). Spent on **5 linear permanent stat tracks** (vitality/power/haste/overcharge = the M2 card stats as a permanent baseline; attunement = Essence-Find), geometric cost, max level 10. **Approach 1**: a saved `meta_upgrade_levels` layer seeds the run's `HeroStatBlock` at run start, so M2's `effective()` fold carries it everywhere — Hero/arena/HUD unchanged. Plus a main-menu **Meta Upgrade screen** and a headless **`scripts/tools/balance_sim.gd`**. Gear/talents/relics/gold-shop are OUT (later slices).
+
+### Artifacts (committed)
+
+- Spec: `docs/superpowers/specs/2026-06-20-m3a-meta-loop-design.md` (`86e31d2`).
+- **15-task TDD plan**: `docs/superpowers/plans/2026-06-20-m3a-meta-loop.md` (`23e26f6`). Authored by 6 parallel phase-authors against frozen contracts + an adversarial critic. **Has an "## Execution corrections (post-critic)" block at the top that OVERRIDES the task text — always apply it.** 6 phases: A Foundations (1-4), B Persistence (5-6), C Run-integ (7-9), D UI (10-11), E Sim (12), F Integ+docs (13-15).
+
+### Progress — Phases A & B DONE (Tasks 1–6)
+
+Built via a reusable per-phase workflow (sonnet implementer→reviewer→fixer per task, sequential on the shared tree), gated at phase boundaries. **HEAD `19dcb6a`, suite 246/0, tree clean.**
+- **A Foundations:** T1 `BalanceConfig m3_*`+`m3_validate` (`2c44429`, .uid fix `cd3f241`); T2 EventBus `essence_earned`/`meta_upgrade_purchased` (`05c9e7c`); T3 `EssenceReward` (`3192999`); T4 `MetaUpgrades` (`13916f3`, .uid follow-up `765b609`). Suite 236/0.
+- **B Persistence:** T5 `SaveData.meta_upgrade_levels` + schema v1→v2 (`6a6bc2b`); T6 `SaveMigrator._migrate_v1_to_v2` + restored v0→v1 single-hop test per correction #3 (`bd21ff1`, fix `19dcb6a`). Suite 246/0.
+
+### RESUME from Phase C (Task 7)
+
+`cd OUTPUTS/Game-Godot`, confirm branch `feat/m3a-meta-loop`, run `godot --headless --path . tests/test_runner.tscn` (expect `Failures: 0`, 246). Then continue **Phase C (T7-9 run integration)** → D (T10-11 UI) → E (T12 sim) → F (T13-15 integration+docs) → final whole-branch review → `finishing-a-development-branch` (merge to `main`). The per-phase executor script is saved under `~/.claude/.../workflows/scripts/m3a-phase-exec-*.js` — invoke with args `{phaseLabel, taskNums}` (it `JSON.parse`s args if they arrive as a string); or drive manually via subagent-driven-development. SDD ledger: `.superpowers/sdd/progress.md` (gitignored). Recurring gotcha: implementers follow the plan's `git add` line literally and sometimes omit a test's `.gd.uid` — `git status` after each task and commit any stray `.gd.uid`.
