@@ -27,6 +27,8 @@ static func migrate(document: Dictionary) -> Dictionary:
 		match version:
 			0:
 				doc = _migrate_v0_to_v1(doc)
+			1:
+				doc = _migrate_v1_to_v2(doc)
 			_:
 				push_error(
 					"No migration registered for schema v%d → v%d. Add one in save_migrator.gd."
@@ -56,4 +58,15 @@ static func _migrate_v0_to_v1(doc: Dictionary) -> Dictionary:
 		currencies["gems"] = 0
 	out["currencies"] = currencies
 	out["schema_version"] = 1
+	return out
+
+
+## v1 → v2 migration (M3a). v1 had no permanent meta-progression; v2 introduces
+## `meta_upgrade_levels`. Additive: seed an empty dict (SaveData.hydrate backfills
+## every MetaUpgrades.TRACK_IDS to 0 on load). Never touches currencies or other fields.
+static func _migrate_v1_to_v2(doc: Dictionary) -> Dictionary:
+	var out: Dictionary = doc.duplicate(true)
+	if not out.has("meta_upgrade_levels"):
+		out["meta_upgrade_levels"] = {}
+	out["schema_version"] = 2
 	return out
