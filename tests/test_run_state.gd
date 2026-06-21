@@ -38,3 +38,25 @@ func test_add_gold_zero_is_noop() -> void:
 	var rs := RunState.new()
 	rs.add_gold(0)
 	assert_eq(0, rs.run_gold)
+
+
+func test_floors_cleared_defaults_zero() -> void:
+	var rs := RunState.new()
+	assert_eq(0, rs.floors_cleared)
+
+
+func test_waves_cleared_defaults_zero() -> void:
+	var rs := RunState.new()
+	assert_eq(0, rs.waves_cleared)
+
+
+func test_bosses_killed_defaults_zero() -> void:
+	var rs := RunState.new()
+	assert_eq(0, rs.bosses_killed)
+
+
+func test_tallies_default_zero_with_seed() -> void:
+	var rs := RunState.new(99)
+	assert_eq(0, rs.floors_cleared)
+	assert_eq(0, rs.waves_cleared)
+	assert_eq(0, rs.bosses_killed)
