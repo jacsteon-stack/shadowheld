@@ -26,6 +26,10 @@ var _wave: int = 0
 var _pending_after: String = ""
 var _rng := RandomNumberGenerator.new()
 
+## Essence-Find multiplier (M3a). Cached once at run start from the permanent
+## Attunement track and applied to the end-of-run Essence grant in _end_run.
+var _essence_find_mult: float = 1.0
+
 ## Test seam: when >= 0, overrides DEFAULT_SEED (integration_run_loop sets this via
 ## `.set("injected_seed", ...)` before the node enters the tree, i.e. before _ready).
 var injected_seed: int = -1
@@ -38,10 +42,18 @@ func _ready() -> void:
 	_cfg = Balance.config
 	_cfg.m1_validate()
 	_cfg.m2_validate()
+	_cfg.m3_validate()
 
 	var seed_value: int = injected_seed if injected_seed >= 0 else DEFAULT_SEED
 	run_state = RunState.new(seed_value)
 	_rng.seed = run_state.seed
+
+	# Fold the permanent meta-upgrade layer into the run's starting stat block
+	# (Approach 1): the meta levels become the base that per-run cards stack onto,
+	# and effective() already reads the whole stack — so Hero/Arena/HUD are unchanged.
+	var meta_levels: Dictionary = SaveSystem.current.meta_upgrade_levels
+	MetaUpgrades.apply_to_stat_block(meta_levels, run_state.stat_block, _cfg)
+	_essence_find_mult = MetaUpgrades.essence_find_mult(meta_levels, _cfg)
 
 	_arena = CombatArena.new()
 	add_child(_arena)
@@ -101,12 +113,16 @@ func _begin_floor() -> void:
 func _on_wave_cleared() -> void:
 	EventBus.wave_cleared.emit(_wave)
 	if _wave == _cfg.m2_waves_per_floor:
+		run_state.floors_cleared += 1
+		run_state.bosses_killed += 1
 		EventBus.floor_cleared.emit(run_state.floor)
 		_open_card_pick("floor_end")
-	elif _wave % 5 == 0:
-		_open_card_pick("next_wave")
 	else:
-		_advance_wave()
+		run_state.waves_cleared += 1
+		if _wave % 5 == 0:
+			_open_card_pick("next_wave")
+		else:
+			_advance_wave()
 
 
 func _advance_wave() -> void:
@@ -196,7 +212,17 @@ func _end_run(died: bool) -> void:
 	CurrencyWallet.add(Enums.CurrencyType.GOLD, banked)
 	EventBus.run_banked.emit(banked, died)
 	EventBus.run_ended.emit(died)
-	floor_end_overlay.show_summary(banked, run_state.floor)
+
+	# M3a: award Essence scaled to run depth (paid on every run end, win or lose;
+	# a death still pays for the waves cleared, satisfying "dying upgrades you").
+	var essence: int = EssenceReward.essence_for_run(
+		run_state.floors_cleared, run_state.waves_cleared, run_state.bosses_killed,
+		_essence_find_mult, _cfg)
+	CurrencyWallet.add(Enums.CurrencyType.ESSENCE, essence)
+	SaveSystem.current.essence_lifetime += essence
+	EventBus.essence_earned.emit(essence)
+
+	floor_end_overlay.show_summary(banked, essence, run_state.floor)
 
 
 func _on_summary_dismissed() -> void:
