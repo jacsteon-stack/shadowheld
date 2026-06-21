@@ -11,6 +11,7 @@ extends SceneTree
 const BOOTSTRAP_PATH: String = "res://scenes/bootstrap.tscn"
 const MAIN_MENU_PATH: String = "res://scenes/main_menu.tscn"
 const RUN_PATH: String = "res://scenes/run.tscn"
+const META_UPGRADE_PATH: String = "res://scenes/meta_upgrade.tscn"
 
 const TIMEOUT_FRAMES: int = 240   # ~4 s at 60 fps; plenty for scene change_scene_to_file deferred work.
 
@@ -70,25 +71,48 @@ func _process(_delta: float) -> bool:
 			if current != null and current.scene_file_path == MAIN_MENU_PATH:
 				_advance("Bootstrap → MainMenu reached")
 		1:
-			# Press the "Start Run" button.
+			# Press the "Upgrades" button (added in M3a, under "Start Run").
+			var up_button: Button = _find_button_by_text(current_scene, "Upgrades")
+			if up_button == null:
+				return false   # menu not built yet
+			up_button.pressed.emit()
+			_advance("MainMenu Upgrades pressed")
+		2:
+			# Wait for MainMenu → MetaUpgrade.
+			var current: Node = current_scene
+			if current != null and current.scene_file_path == META_UPGRADE_PATH:
+				_advance("MainMenu → MetaUpgrade reached")
+		3:
+			# Press the meta screen's "Back" button to route home.
+			var back_button: Button = _find_button_by_text(current_scene, "Back")
+			if back_button == null:
+				return false   # meta screen not built yet
+			back_button.pressed.emit()
+			_advance("MetaUpgrade Back pressed")
+		4:
+			# Wait for MetaUpgrade → MainMenu (round trip complete).
+			var current: Node = current_scene
+			if current != null and current.scene_file_path == MAIN_MENU_PATH:
+				_advance("MetaUpgrade → MainMenu reached")
+		5:
+			# Press the "Start Run" button (still the first Button on the menu).
 			var button: Button = _find_button(current_scene)
 			if button == null:
 				return false   # not yet built
 			if button.text != "Start Run":
-				_fail("expected 'Start Run' button on MainMenu, got '%s'" % button.text)
+				_fail("expected 'Start Run' as first button on MainMenu, got '%s'" % button.text)
 				_finish()
 				return true
 			button.pressed.emit()
 			_advance("MainMenu Start Run pressed")
-		2:
+		6:
 			# Wait for MainMenu → Run.
 			var current: Node = current_scene
 			if current != null and current.scene_file_path == RUN_PATH:
 				_advance("MainMenu → Run reached")
-		3:
-			# Combat scene builds its HUD on _ready; confirm a HUD button (Nova) shows
-			# up and that the run actually started a floor. Combat behaviour itself is
-			# covered by integration_combat.gd / integration_run_loop.gd.
+		7:
+			# Combat scene builds its HUD on _ready; confirm a HUD button shows up
+			# and that the run actually started a floor.
 			var button: Button = _find_button(current_scene)
 			if button == null:
 				return false   # HUD not built yet
@@ -101,7 +125,7 @@ func _process(_delta: float) -> bool:
 				_finish()
 				return true
 			_advance("Run HUD present + run_started + floor_started(1) fired")
-		4:
+		8:
 			_finish()
 			return true
 	return false
@@ -130,6 +154,18 @@ func _find_button(root: Node) -> Button:
 	return null
 
 
+func _find_button_by_text(node: Node, want: String) -> Button:
+	if node == null:
+		return null
+	for child in node.get_children():
+		if child is Button and (child as Button).text == want:
+			return child as Button
+		var nested := _find_button_by_text(child, want)
+		if nested != null:
+			return nested
+	return null
+
+
 func _finish() -> void:
 	print("\nEvent log:")
 	for e in _events:
@@ -138,6 +174,8 @@ func _finish() -> void:
 	# Required ordering check.
 	var expected_first: Array[String] = [
 		"game_booted",
+		"transition:" + MAIN_MENU_PATH,
+		"transition:" + META_UPGRADE_PATH,
 		"transition:" + MAIN_MENU_PATH,
 		"transition:" + RUN_PATH,
 		"run_started",
