@@ -2,7 +2,8 @@
 ##  * show_continue_retreat(run_gold) — after the boss: Continue (next floor) vs
 ##    Retreat (bank the run pool, end the run). Emits continue_pressed /
 ##    retreat_pressed.
-##  * show_summary(banked, floor_reached) — the end-of-run reward panel; a tap
+##  * show_summary(banked_gold, essence_earned, floor_reached) — the end-of-run
+##    reward panel (banked gold, Essence earned, floor reached); a tap
 ##    emits `dismissed` (RunController routes to MainMenu).
 ##
 ## Blocks the Arena tick while shown (RunController is in FLOOR_END / ENDED).
@@ -75,14 +76,16 @@ func show_continue_retreat(run_gold: int) -> void:
 	visible = true
 
 
-## End of run: show the banked gold + floor reached; a tap dismisses to menu.
-func show_summary(banked: int, floor_reached: int) -> void:
+## End of run: show banked gold + Essence earned + floor reached; a tap dismisses
+## to menu. (M3a) Essence is the fixed end-of-run meta grant — shown on its own
+## "Essence +N" line under the banked gold, above the floor reached.
+func show_summary(banked_gold: int, essence_earned: int, floor_reached: int) -> void:
 	_clear_box()
 	_mode = Mode.SUMMARY
 	_title.text = "Run Over"
 
 	var summary := Label.new()
-	summary.text = "Banked %d gold\nReached floor %d" % [banked, floor_reached]
+	summary.text = "Banked %d gold\nEssence +%d\nReached floor %d" % [banked_gold, essence_earned, floor_reached]
 	summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	summary.add_theme_font_size_override("font_size", 40)
 	summary.custom_minimum_size = Vector2(360, 0)
