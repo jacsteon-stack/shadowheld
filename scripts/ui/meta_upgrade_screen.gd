@@ -22,9 +22,9 @@ const MAIN_MENU_PATH: String = "res://scenes/main_menu.tscn"
 
 var _cfg: BalanceConfig
 var _balance_label: Label
-## track_id -> the row's level Label, effect Label, and buy Button (refreshed on buy).
+## track_id -> the row's level Label and buy Button (both refreshed on buy). The
+## effect text is static per track, so the effect Label is not retained.
 var _level_labels: Dictionary = {}
-var _effect_labels: Dictionary = {}
 var _buy_buttons: Dictionary = {}
 
 
@@ -100,11 +100,12 @@ func _build_row(id: String) -> Control:
 	info.add_child(level_label)
 	_level_labels[id] = level_label
 
+	# Effect text is static per track (never changes between buys), so the label is
+	# parented into the tree and not retained for refresh.
 	var effect_label := Label.new()
 	effect_label.add_theme_font_size_override("font_size", 24)
 	effect_label.text = MetaUpgrades.description(id, _cfg)
 	info.add_child(effect_label)
-	_effect_labels[id] = effect_label
 
 	# Name is static; set it once here (level text is refreshed).
 	name_label.text = MetaUpgrades.display_name(id)
