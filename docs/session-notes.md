@@ -356,3 +356,52 @@ Built via a reusable per-phase workflow (sonnet implementer→reviewer→fixer p
 ### RESUME from Phase C (Task 7)
 
 `cd OUTPUTS/Game-Godot`, confirm branch `feat/m3a-meta-loop`, run `godot --headless --path . tests/test_runner.tscn` (expect `Failures: 0`, 246). Then continue **Phase C (T7-9 run integration)** → D (T10-11 UI) → E (T12 sim) → F (T13-15 integration+docs) → final whole-branch review → `finishing-a-development-branch` (merge to `main`). The per-phase executor script is saved under `~/.claude/.../workflows/scripts/m3a-phase-exec-*.js` — invoke with args `{phaseLabel, taskNums}` (it `JSON.parse`s args if they arrive as a string); or drive manually via subagent-driven-development. SDD ledger: `.superpowers/sdd/progress.md` (gitignored). Recurring gotcha: implementers follow the plan's `git add` line literally and sometimes omit a test's `.gd.uid` — `git status` after each task and commit any stray `.gd.uid`.
+
+---
+
+## 2026-06-20 — M3a meta loop: COMPLETE
+
+Branch **`feat/m3a-meta-loop`**. Builds on merged M2 (`1aa7c62`). The self-contained M2 run loop is now a **meta-progression loop**: every run (win or lose) earns **Essence** scaled to depth; Essence buys **permanent stat upgrades** that make every future run start stronger.
+
+### What M3a is
+
+Each run grants **Essence** at run end (retreat AND death) via the pure `EssenceReward.essence_for_run` formula over the run's `floors_cleared`/`waves_cleared`/`bosses_killed` tallies × an Attunement **find-mult** — so *dying still upgrades you*. Essence banks into the persistent `CurrencyWallet` (`Enums.CurrencyType.ESSENCE`) and accumulates in `SaveData.essence_lifetime`. A new **Meta Upgrade screen** (off the main menu) spends Essence on **5 linear permanent tracks** — `vitality`/`power`/`haste`/`overcharge` (the four M2 combat fields) + `attunement` (Essence-find, meta-only) — each up to level 10 on a geometric cost curve. The permanent layer **seeds the run's `HeroStatBlock`** at run start (Approach 1), so M2's existing `effective(cfg)` folds it with no change to `Hero`/`CombatArena`/`CombatHud`. The run-end summary shows `Essence +N`. A headless **balance sim** sweeps uniform meta-builds and emits CSV to tune the curves.
+
+### Architecture (delta on M2)
+
+- **Pure helpers** (headlessly unit-tested): `EssenceReward` (run→essence) and `MetaUpgrades` (track catalog, geometric cost curve, the two folds: combat stats onto `HeroStatBlock` + the Essence-find mult; `buy()` returns a NEW levels dict, never touches the save).
+- **`RunController` hooks**: `_ready` reads `SaveSystem.current.meta_upgrade_levels`, applies them to `run_state.stat_block` via `MetaUpgrades.apply_to_stat_block`, and caches `_essence_find_mult`; `_on_wave_cleared` tallies waves/floors/bosses on `RunState`; `_end_run` grants Essence (`EssenceReward` → `CurrencyWallet.add(ESSENCE, …)` → `essence_lifetime += …` → `EventBus.essence_earned.emit`) after the gold bank.
+- **`RunState`** gains `floors_cleared`/`waves_cleared`/`bosses_killed` (default 0).
+- **Persistence**: `SaveData` schema **v1 → v2** adds `meta_upgrade_levels: Dictionary`; `to_dict`/`from_dict` carry it; `hydrate()` backfills every `MetaUpgrades.TRACK_IDS` key to 0; `SaveMigrator._migrate_v1_to_v2` is additive (the migrate loop chains v0→v1→v2).
+- **UI**: `MetaUpgradeScreen` (`scenes/meta_upgrade.tscn` + `scripts/ui/meta_upgrade_screen.gd`, programmatic M1 LAYOUT style) — Essence balance, one row/track (name, `Lv X/10`, effect, buy = next cost or `MAX`), Back. Buy: `can_buy` → `CurrencyWallet.try_spend(ESSENCE, cost)` → `SaveSystem.current.meta_upgrade_levels = MetaUpgrades.buy(…)` → persist → `EventBus.meta_upgrade_purchased.emit` → refresh. `main_menu_controller` gains an **"Upgrades"** button.
+- **`FloorEndOverlay.show_summary`** extends to `(banked_gold:int, essence_earned:int, floor_reached:int)` with an `Essence +N` line (the only changed M2 surface).
+- **+2 EventBus signals**: `essence_earned(amount:int)`, `meta_upgrade_purchased(track_id:String, new_level:int)`.
+- **`BalanceConfig` `m3_*` knobs** + `m3_validate()` (mirrors `m1_validate`/`m2_validate`).
+- **Headless sim**: `scripts/tools/balance_sim.gd` — drives the real `RunController` per uniform build, never retreats, auto-picks the first card, records the frozen CSV `build_level,seed,floors_cleared,waves_cleared,bosses_killed,essence_earned,gold_banked,ticks,died` + per-build means.
+
+### Verification (all headless, green)
+
+- Unit suite: **`Failures: 0`**, **Total tests: `250`** — `godot --headless --path . tests/test_runner.tscn` (new M3a suites: `test_balance_config_m3`, `test_essence_reward`, `test_meta_upgrades`, `test_save_data_meta`, `test_save_migrator` (extended with v1→v2 + chain), `test_run_state` (extended with tally fields), `test_m3_signals`).
+- `tests/integration_meta_loop.gd` → exit 0 ("Meta-loop integration OK.") — the exit-criteria proxy: meta build reflected in run `effective()` (max_hp above the zero baseline); a death run grants Essence > 0 == the `EssenceReward` formula and credits the wallet + lifetime; `MetaUpgrades.buy` + `try_spend` lowers Essence, raises the level, persists across a `save()`/`load_game()` reload; the next run's `effective()` max_hp is strictly higher.
+- `tests/integration_balance_sim.gd` → exit 0 ("Balance-sim smoke OK.") — runs the real sim binary (`runs=2 levels=0,10`); frozen CSV header present, every row 9 well-typed fields, asserts `mean waves_cleared(level 10) > level 0` (monotonic on `waves_cleared`, not `floors_cleared` — all builds die on floor 1 under current tuning; see Balance finding below).
+- `tests/integration_balance_sim_core.gd` → exit 0 ("Balance-sim core smoke OK.") — white-box: drives `parse_args`/`uniform_build`/`run_build` helpers + in-process sweep; also asserts `mean floors_cleared(level 10) > level 0` (using the higher `floors_cap` in the core test that reaches floor 2+).
+- `tests/integration_run_loop.gd` / `integration_combat.gd` / `integration_scene_flow.gd` → exit 0 — M2 unregressed.
+- `tests/verify_tres.gd` → all 13 `.tres` OK. Save round-trip (`write`/`read`) exit 0 across the v2 schema bump.
+- `scripts/tools/balance_sim.gd -- runs=3 levels=0,5,10 floors_cap=40` → exit 0, CSV + per-build means printed.
+
+**Balance finding:** under the shipped default `m3_*` config even a maxed (level-10) meta build dies on floor 1 (`floors_cleared==0` for all builds), yet the meta layer still measurably helps — level 10 clears ~5 waves and earns 15 Essence per run vs level 0's ~3.5 waves and ~8 Essence. The progression curve is meaningful for the meta economy even if floors take longer to crack. Tuning the `m3_*` reward curves and/or the M2 floor-scaling (`m2_enemy_hp_growth`, enemy damage) is deferred to the balance-sim pass before the next M3 slice.
+
+### Gotchas carried / found
+
+- **`--script` deferred load** (M1/M2 lesson, still load-bearing): `integration_meta_loop.gd` loads `RunController` / `MetaUpgrades` / `EssenceReward` at RUNTIME (`load(path)`), never as compile-time globals — autoloads aren't registered when a `--script` SceneTree file first compiles. `balance_sim.gd` carries the same lesson.
+- **`--check-only` still HANGS** (exit 124) on this 4.6.x build — never use it. Use `godot --headless --path . --import` once for each new `class_name` (`EssenceReward`, `MetaUpgrades`) before running the suite.
+- **New `class_name` scripts won't resolve until `--import` runs once**; the repo **tracks** `.gd.uid` sidecars — `git add` them; never commit `.godot/`, `builds/`, `.claude/`. The two `--script` integration files have NO `.uid`.
+- **Approach 1 keeps the blast radius tiny**: seeding `run_state.stat_block` and letting M2's `effective(cfg)` fold the permanent layer meant `Hero`/`CombatArena`/`CombatHud`/`effective()` were untouched — the meta build is reflected everywhere automatically (incl. the HUD nova-cooldown sync at floor start).
+- **Schema v2 is additive only**: `_migrate_v1_to_v2` just ensures `meta_upgrade_levels = {}` and bumps the version; `hydrate()` backfills the track keys so reads never KeyError on a legacy save.
+- **The sim and the meta-loop integration share the production path**: both inject the build via `SaveSystem.current.meta_upgrade_levels` BEFORE `add_child` (never by poking `run_state.stat_block`), so they exercise exactly the §6 run-start fold.
+- **Task 12 vs 14 file-name collision (Execution correction #2)**: the white-box sim test lives at `tests/integration_balance_sim_core.gd`; the black-box CLI smoke is `tests/integration_balance_sim.gd`. Both must pass (Task 15 runs both).
+- **`waves_cleared` counts NON-boss waves only (Execution correction #6)**: in `_on_wave_cleared`, the boss branch increments `floors_cleared`/`bosses_killed`; the non-boss branch increments `waves_cleared`. Integration and sim are self-consistent because they recompute grants from observed tallies.
+
+### How to resume
+
+M3a is built + verified headless. Next: final whole-branch code review, then `superpowers:finishing-a-development-branch` (merge/PR for `feat/m3a-meta-loop`). Standing manual/device checks (not headless): in-editor F5 visual smoke (Upgrades button → meta screen, buy a track, the `Essence +N` line on the run-end summary); on-device APK smoke. Use the balance sim (`scripts/tools/balance_sim.gd -- runs=20 levels=0,2,5,8,10 floors_cap=40`) to tune the `m3_*` curves before the next M3 slice (gear/affixes/talents/relics + Scrap + the gold shop, which builds on this currency + persistence + sim foundation).
