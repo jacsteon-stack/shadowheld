@@ -6,7 +6,7 @@ func test_m2_defaults_present() -> void:
 	var cfg := BalanceConfig.new()
 	assert_eq(10, cfg.m2_waves_per_floor)
 	assert_eq(1.15, cfg.m2_floor_hp_growth)
-	assert_eq(1.10, cfg.m2_floor_damage_growth)
+	assert_eq(1.12, cfg.m2_floor_damage_growth)  # M3 balance pass: 1.10 -> 1.12
 	assert_eq(0, cfg.m2_floor_count_add)
 	assert_eq(1, cfg.m2_mods_per_floor_min)
 	assert_eq(2, cfg.m2_mods_per_floor_max)
@@ -15,13 +15,13 @@ func test_m2_defaults_present() -> void:
 	assert_eq(1, cfg.m2_mod_horde_count_add)
 	assert_eq(1.30, cfg.m2_mod_savage_contact_mult)
 	assert_eq(1.50, cfg.m2_mod_bounty_gold_mult)
-	assert_eq(800, cfg.m2_boss_base_hp)
-	assert_eq(15, cfg.m2_boss_contact_damage)
+	assert_eq(400, cfg.m2_boss_base_hp)          # M3 balance pass: 800 -> 400
+	assert_eq(14, cfg.m2_boss_contact_damage)    # M3 balance pass: 15 -> 14
 	assert_eq(0.6, cfg.m2_boss_move_speed_units)
 	assert_eq(40.0, cfg.m2_boss_radius)
 	assert_eq(6.0, cfg.m2_boss_summon_interval)
 	assert_eq(1.0, cfg.m2_boss_summon_telegraph)
-	assert_eq(4, cfg.m2_boss_summon_count)
+	assert_eq(3, cfg.m2_boss_summon_count)       # M3 balance pass: 4 -> 3
 	assert_eq("runner", cfg.m2_boss_summon_archetype)
 	assert_eq(3, cfg.m2_card_draw_count)
 	assert_eq(0.20, cfg.m2_card_damage_mult_step)

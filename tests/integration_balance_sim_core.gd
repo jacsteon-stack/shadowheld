@@ -171,6 +171,10 @@ func _sweep_config() -> BalanceConfig:
 	c.m1_hero_damage = 40
 	c.m1_hero_fire_interval = 0.25
 	c.m1_projectile_speed = 320.0
+	# Explicit so this controlled wall is independent of the shipped default (which
+	# the M3 balance pass lowered 1.35 -> 1.21); a steep per-wave curve makes level-0
+	# wall before level-10 within floors_cap=12.
+	c.m1_enemy_hp_growth = 1.35
 	c.m1_enemy_speed_px_per_unit = 36.0
 	c.m1_enemy_contact_interval = 0.5
 	c.m1_base_enemy_count = 3

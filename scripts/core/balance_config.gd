@@ -50,7 +50,12 @@ extends Resource
 @export var m1_nova_damage: int = 40
 @export_range(0.5, 60.0, 0.5) var m1_nova_cooldown: float = 6.0
 
-@export_range(1.0, 4.0, 0.01) var m1_enemy_hp_growth: float = 1.35
+# Per-WAVE enemy HP growth within a floor. Tuned 1.35 -> 1.20 by the M3 balance-sim
+# pass: 1.35 compounded to ~15x by wave 10 (a 10-wave floor) and made even a maxed,
+# Nova-using build unable to clear floor 1. At 1.20 wave 10 is ~5.2x wave 1; the
+# active-play (nova=auto) sim curve is then a clean monotonic floors-vs-meta climb
+# (fresh L0 ~2 floors -> maxed L10 ~11). See docs/session-notes.md (2026-06-23 pass).
+@export_range(1.0, 4.0, 0.01) var m1_enemy_hp_growth: float = 1.20
 @export_range(0.05, 5.0, 0.05) var m1_enemy_contact_interval: float = 1.0
 @export var m1_enemy_radius: float = 14.0
 ## Multiplier turning EnemyData.move_speed (abstract units) into px/s.
@@ -70,7 +75,7 @@ extends Resource
 
 @export var m2_waves_per_floor: int = 10
 @export_range(1.0, 4.0, 0.01) var m2_floor_hp_growth: float = 1.15
-@export_range(1.0, 4.0, 0.01) var m2_floor_damage_growth: float = 1.10
+@export_range(1.0, 4.0, 0.01) var m2_floor_damage_growth: float = 1.12
 @export var m2_floor_count_add: int = 0
 
 @export var m2_mods_per_floor_min: int = 1
@@ -82,13 +87,16 @@ extends Resource
 @export_range(1.0, 4.0, 0.01) var m2_mod_savage_contact_mult: float = 1.30
 @export_range(1.0, 4.0, 0.01) var m2_mod_bounty_gold_mult: float = 1.50
 
-@export var m2_boss_base_hp: int = 800
-@export var m2_boss_contact_damage: int = 15
+# Boss base HP / contact tuned down (800->400, 15->14) and summons 4->3 in the M3
+# balance pass so the wave-10 boss is a beatable floor gate, not an instant wall,
+# under the retuned per-wave HP curve. Boss still scales by m2_floor_hp_growth.
+@export var m2_boss_base_hp: int = 400
+@export var m2_boss_contact_damage: int = 14
 @export var m2_boss_move_speed_units: float = 0.6
 @export var m2_boss_radius: float = 40.0
 @export_range(0.5, 60.0, 0.5) var m2_boss_summon_interval: float = 6.0
 @export_range(0.0, 10.0, 0.1) var m2_boss_summon_telegraph: float = 1.0
-@export var m2_boss_summon_count: int = 4
+@export var m2_boss_summon_count: int = 3
 @export var m2_boss_summon_archetype: String = "runner"
 
 @export var m2_card_draw_count: int = 3
