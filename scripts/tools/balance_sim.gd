@@ -6,7 +6,14 @@
 ##
 ## Run with:
 ##   godot --headless --path . --script scripts/tools/balance_sim.gd -- \
-##       runs=20 levels=0,2,5,8,10 floors_cap=40 [out=res://balance.csv]
+##       runs=20 levels=0,2,5,8,10 floors_cap=40 [out=res://balance.csv] \
+##       [nova=off|auto] [cfg.<knob>=<value> ...]
+##
+## Tuning seam: any `cfg.<knob>=<value>` token overrides that BalanceConfig knob on
+## the live config before the sweep, so candidate configs are tried WITHOUT editing
+## balance_config.tres, e.g. `cfg.m1_enemy_hp_growth=1.12 cfg.m2_boss_base_hp=400`.
+## `nova=off` (default) is the idle/auto baseline (no Nova); `nova=auto` fires Nova
+## on cooldown to model active play. The first stdout line echoes nova + overrides.
 ##
 ## NO class_name: this is a --script entry point, not a compile-time global. It
 ## references autoload globals (Balance/SaveSystem/EventBus) and M2/M3 class_names
@@ -42,6 +49,20 @@ func _process(_delta: float) -> bool:
 	var levels: Array = Array(opts["levels"])
 	var floors_cap: int = int(opts["floors_cap"])
 	var out_path: String = String(opts["out"])
+	var nova_mode: String = String(opts["nova"])
+	var overrides: Dictionary = opts["overrides"]
+
+	# Apply candidate-config overrides to the LIVE Balance.config before any run, then
+	# re-validate so out-of-range knobs clamp (the controller re-reads Balance.config
+	# by reference and re-validates, so this is the single source of truth for the sweep).
+	var balance: Node = root.get_node("Balance")
+	apply_overrides(balance.config, overrides)
+	balance.config.m1_validate()
+	balance.config.m2_validate()
+	balance.config.m3_validate()
+
+	# Provenance header so a CSV is reproducible from its own first lines.
+	var prov: String = "# nova=%s overrides=%s" % [nova_mode, _overrides_repr(overrides)]
 
 	# Wire a fresh, isolated save so the production meta-injection path is used and
 	# no real player save is touched. (load_game() resets current to a fresh save.)
@@ -50,6 +71,8 @@ func _process(_delta: float) -> bool:
 	save.load_game()
 
 	var lines: Array[String] = []
+	lines.append(prov)
+	print(prov)
 	lines.append(CSV_HEADER)
 	print(CSV_HEADER)
 
@@ -57,7 +80,7 @@ func _process(_delta: float) -> bool:
 	for level: int in levels:
 		var recs: Array = []
 		for i: int in range(runs):
-			var rec: Dictionary = run_build(root, int(level), int(level) * 100000 + i, floors_cap)
+			var rec: Dictionary = run_build(root, int(level), int(level) * 100000 + i, floors_cap, nova_mode)
 			recs.append(rec)
 			var row: String = row_csv(rec)
 			lines.append(row)
@@ -92,6 +115,12 @@ static func parse_args(argv: PackedStringArray) -> Dictionary:
 		"levels": [0, 2, 5, 8, 10],
 		"floors_cap": 40,
 		"out": "",
+		# nova policy: "off" = idle/auto baseline (no Nova taps — the canonical, most
+		# conservative measure); "auto" = fire Nova on cooldown to model active play.
+		"nova": "off",
+		# Per-knob BalanceConfig overrides, collected from `cfg.<knob>=<value>` tokens
+		# and applied to the live Balance.config before the sweep (the tuning seam).
+		"overrides": {},
 	}
 	for token: String in argv:
 		var eq: int = token.find("=")
@@ -99,6 +128,11 @@ static func parse_args(argv: PackedStringArray) -> Dictionary:
 			continue
 		var key: String = token.substr(0, eq)
 		var val: String = token.substr(eq + 1)
+		if key.begins_with("cfg."):
+			var knob: String = key.substr(4)
+			if knob != "":
+				(opts["overrides"] as Dictionary)[knob] = val
+			continue
 		match key:
 			"runs":
 				opts["runs"] = maxi(1, int(val))
@@ -106,6 +140,8 @@ static func parse_args(argv: PackedStringArray) -> Dictionary:
 				opts["floors_cap"] = maxi(1, int(val))
 			"out":
 				opts["out"] = val
+			"nova":
+				opts["nova"] = "auto" if val == "auto" else "off"
 			"levels":
 				var parsed: Array[int] = []
 				for part: String in val.split(",", false):
@@ -113,6 +149,29 @@ static func parse_args(argv: PackedStringArray) -> Dictionary:
 				if not parsed.is_empty():
 					opts["levels"] = parsed
 	return opts
+
+
+## Apply `overrides` (knob_name -> string value) onto `cfg` in place, coercing each
+## value to the target property's existing type (int / float / String). Unknown knobs
+## are warned and skipped so a typo is loud but non-fatal. This is the tuning seam:
+## the CLI applies the parsed overrides to the live Balance.config BEFORE any run, so
+## the whole sweep uses the candidate config without editing balance_config.tres.
+static func apply_overrides(cfg: BalanceConfig, overrides: Dictionary) -> void:
+	for knob: String in overrides.keys():
+		var raw: String = String(overrides[knob])
+		var current: Variant = cfg.get(knob)
+		if current == null:
+			push_warning("balance_sim: unknown cfg knob '%s' ignored" % knob)
+			continue
+		match typeof(current):
+			TYPE_INT:
+				cfg.set(knob, int(raw))
+			TYPE_FLOAT:
+				cfg.set(knob, float(raw))
+			TYPE_STRING:
+				cfg.set(knob, raw)
+			_:
+				push_warning("balance_sim: knob '%s' has unsupported type %d, ignored" % [knob, typeof(current)])
 
 
 ## A uniform meta build: every MetaUpgrades.TRACK_IDS key at `level`. Loaded at
@@ -133,7 +192,13 @@ static func uniform_build(level: int) -> Dictionary:
 ## Injects the build via SaveSystem.current.meta_upgrade_levels BEFORE add_child
 ## so RunController._ready applies it through the production §6 path. The caller
 ## owns the save root (set_save_root_for_tests/load_game) so `current` is fresh.
-static func run_build(tree_root: Node, level: int, seed_value: int, floors_cap: int) -> Dictionary:
+##
+## `nova_mode` "off" leaves Nova unused (idle/auto baseline — the most conservative
+## measure). "auto" fires Nova whenever it is off cooldown and at least one enemy is
+## alive, modeling an engaged player tapping the active ability on cadence. The Nova
+## cooldown is re-read from the live effective() each tick so a quick_nova card pick
+## shortens it exactly as in game.
+static func run_build(tree_root: Node, level: int, seed_value: int, floors_cap: int, nova_mode: String = "off") -> Dictionary:
 	var save: Node = tree_root.get_node("SaveSystem")
 	# Fresh meta state for THIS run; the build is the whole permanent layer.
 	save.current.meta_upgrade_levels = uniform_build(level)
@@ -157,10 +222,20 @@ static func run_build(tree_root: Node, level: int, seed_value: int, floors_cap: 
 	controller.set("injected_seed", seed_value)
 	tree_root.add_child(controller)
 
+	# Arena handle for the auto-Nova policy (created in controller._ready above).
+	var arena: Object = controller.get("_arena")
+	# Start Nova ready (the in-game HUD gate is ready at t=0): a large accumulator.
+	var nova_timer: float = 1.0e9
+
 	var ticks: int = 0
 	while true:
 		controller._physics_process(TICK)
 		ticks += 1
+		if nova_mode == "auto" and arena != null:
+			nova_timer += TICK
+			if nova_timer >= _effective_nova_cooldown(controller, tree_root) and int(arena.alive_enemy_count()) > 0:
+				arena.nova()
+				nova_timer = 0.0
 		_auto_pick_first_card(controller)
 		_auto_continue_or_retreat_at_cap(controller, floors_cap)
 		# Run ended (death or retreat-at-cap):
@@ -192,6 +267,21 @@ static func run_build(tree_root: Node, level: int, seed_value: int, floors_cap: 
 		"ticks": ticks,
 		"died": bool(captured["run_died"]),
 	}
+
+
+## The hero's current effective Nova cooldown (seconds), re-derived from the live
+## run_state stat block each tick so a quick_nova card pick shortens it just like in
+## game. Falls back to a large value (Nova effectively disabled) if state is missing.
+static func _effective_nova_cooldown(controller: Node, tree_root: Node) -> float:
+	var rs: Object = controller.get("run_state")
+	if rs == null:
+		return 1.0e9
+	var sb: Object = rs.get("stat_block")
+	if sb == null:
+		return 1.0e9
+	var cfg: Object = tree_root.get_node("Balance").get("config")
+	var eff: Dictionary = sb.effective(cfg)
+	return float(eff["nova_cooldown"])
 
 
 ## When a card overlay is up, pick its first eligible card (fixed policy). Reads
@@ -251,6 +341,19 @@ static func summary_line(level: int, recs: Array) -> String:
 	var mean_floors: float = float(floors_total) / float(n) if n > 0 else 0.0
 	var mean_essence: float = float(essence_total) / float(n) if n > 0 else 0.0
 	return "# build_level=%d mean_floors=%.2f mean_essence=%.2f (n=%d)" % [level, mean_floors, mean_essence, n]
+
+
+## Compact, deterministic (sorted-key) one-line repr of the override set for the
+## provenance header. "{}" when no overrides were given.
+static func _overrides_repr(overrides: Dictionary) -> String:
+	if overrides.is_empty():
+		return "{}"
+	var keys: Array = overrides.keys()
+	keys.sort()
+	var parts: PackedStringArray = []
+	for k: String in keys:
+		parts.append("%s=%s" % [k, String(overrides[k])])
+	return ";".join(parts)
 
 
 func _write_out(out_path: String, lines: Array[String]) -> void:
