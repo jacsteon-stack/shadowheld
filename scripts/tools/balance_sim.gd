@@ -27,6 +27,12 @@ const META_UPGRADES_PATH: String = "res://scripts/gameplay/meta/meta_upgrades.gd
 
 const CSV_HEADER: String = "build_level,seed,floors_cleared,waves_cleared,bosses_killed,essence_earned,gold_banked,ticks,died"
 
+# Run i uses seed SEED_BASE+i at EVERY meta level — a paired comparison: levels face
+# the identical floor plans, modifier rolls, and card draws, so the only difference
+# across levels is the meta build. This removes cross-level RNG noise and makes the
+# depth-vs-level curve monotonic in expectation (more meta => at least as deep).
+const SEED_BASE: int = 1000
+
 # Per-run safety stop: ticks. A build that somehow never dies is recorded as
 # died=false once it hits floors_cap OR this tick ceiling, and flagged by died.
 const MAX_TICKS_PER_RUN: int = 200000
@@ -80,7 +86,7 @@ func _process(_delta: float) -> bool:
 	for level: int in levels:
 		var recs: Array = []
 		for i: int in range(runs):
-			var rec: Dictionary = run_build(root, int(level), int(level) * 100000 + i, floors_cap, nova_mode)
+			var rec: Dictionary = run_build(root, int(level), SEED_BASE + i, floors_cap, nova_mode)
 			recs.append(rec)
 			var row: String = row_csv(rec)
 			lines.append(row)
