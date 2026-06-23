@@ -6,6 +6,7 @@ func test_m1_defaults_present() -> void:
 	var cfg := BalanceConfig.new()
 	assert_eq(100, cfg.m1_hero_max_hp)
 	assert_eq(12, cfg.m1_hero_damage)
+	assert_eq(1.20, cfg.m1_enemy_hp_growth)  # M3 balance pass: 1.35 -> 1.20 (per-wave HP)
 	assert_eq(5, cfg.m1_wave_count)
 	assert_eq(6, cfg.m1_base_enemy_count)
 	assert_eq(3, cfg.m1_enemy_count_step)
