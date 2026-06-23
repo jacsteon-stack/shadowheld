@@ -405,3 +405,66 @@ Each run grants **Essence** at run end (retreat AND death) via the pure `Essence
 ### How to resume
 
 M3a is built + verified headless. Next: final whole-branch code review, then `superpowers:finishing-a-development-branch` (merge/PR for `feat/m3a-meta-loop`). Standing manual/device checks (not headless): in-editor F5 visual smoke (Upgrades button → meta screen, buy a track, the `Essence +N` line on the run-end summary); on-device APK smoke. Use the balance sim (`scripts/tools/balance_sim.gd -- runs=20 levels=0,2,5,8,10 floors_cap=40`) to tune the `m3_*` curves before the next M3 slice (gear/affixes/talents/relics + Scrap + the gold shop, which builds on this currency + persistence + sim foundation).
+
+> **Update:** M3a was subsequently merged to `main` (HEAD `c9e3780`, suite 250/0, 0-blocker whole-branch review). The balance-sim tuning pass below was done next, on `feat/m3-balance-tuning` off `c9e3780`.
+
+---
+
+## 2026-06-23 — M3 balance-sim tuning pass (pre-M3b)
+
+Branch **`feat/m3-balance-tuning`** off `main` @ `c9e3780`. The resume note flagged the blocker: under the shipped config **even a maxed meta build died on floor 1**. This pass diagnosed and fixed it, and upgraded the balance sim into a real tuning oracle. Suite **250/0** throughout; all integration scripts green.
+
+### Diagnosis (why nobody cleared floor 1)
+
+- **`m1_enemy_hp_growth` was 1.35 PER WAVE.** It was tuned for M1's 5-wave floors (1.35⁴ ≈ 3.3×). M2 stretched floors to **10 waves** but the curve was never re-fit: 1.35⁹ ≈ **15×** by wave 10 — an impossible wall. Enemy counts (+3/wave → ~30 at wave 9) and the **800-HP boss** (15 contact dmg/s + 4 summons/6s) compounded it.
+- **The sim never fired Nova.** Nova is a *manual* active ability (`CombatHud.nova_pressed` → `arena.nova()`); the sim only drove `_physics_process`, so it measured a Nova-less hero. Re-reading spec §3.8, **idle/offline is a separate abstraction** (`active_waves/min × efficiency × minutes`, an M4 system), NOT a no-Nova combat sim. So the canonical tuning target is **active play = Nova used on cooldown**. With Nova modeled, the shipped config STILL couldn't clear floor 1 (maxed reached ~wave 7.75) — confirming it was the HP/boss curve, not a Nova artifact.
+
+### Sim oracle upgrade (`scripts/tools/balance_sim.gd`)
+
+Made the sim a reproducible tuning oracle (TDD; tests in `integration_balance_sim_core.gd`):
+- **`cfg.<knob>=<value>` overrides** → `apply_overrides()` sets any BalanceConfig knob (int/float/string coerced) on the *live* `Balance.config` before a sweep, so candidate configs are tried WITHOUT editing `balance_config.tres`. (This is the "Remote Config applies overrides in-place at boot" path the `Balance` autoload already anticipates.)
+- **`nova=off|auto`** (default `off` = idle/never-taps lower bound; `auto` fires Nova whenever off-cooldown & enemies alive, cooldown re-read from `effective()` each tick → models active play).
+- **Paired seeds** (`SEED_BASE+i` at every meta level) → levels face identical floor plans / modifier rolls / card draws, so the depth-vs-level curve is monotonic in expectation instead of noisy.
+- A **provenance header line** (`# nova=… overrides=…`) so a CSV reproduces from its own first line. (Black-box parser unaffected — it skips non-9-field/non-int-first lines.)
+
+Helper: `scratchpad/simrun.sh` runs the sim and prints a per-meta-level curve (floors/waves/bosses/essence/death% — built this session, lives in the session scratchpad, not the repo).
+
+### The retune (committed `baab3f0`)
+
+Only the values that drive the wall changed — **`m2_floor_hp_growth` (1.15) was left alone; the per-FLOOR wall was already fine.**
+
+| knob | old | new | why |
+|---|---|---|---|
+| `m1_enemy_hp_growth` | 1.35 | **1.20** | per-wave; 15× → ~5.2× by wave 10 |
+| `m2_boss_base_hp` | 800 | **400** | beatable floor gate (still floor-scaled) |
+| `m2_boss_contact_damage` | 15 | **14** | minor |
+| `m2_boss_summon_count` | 4 | **3** | minor |
+| `m2_floor_damage_growth` | 1.10 | **1.12** | slightly steeper per-floor threat |
+
+Baked into BOTH `assets/config/balance_config.tres` (runtime-authoritative) and the `@export` defaults in `scripts/core/balance_config.gd`. `test_balance_config_m2` default-pins updated; `integration_balance_sim_core._sweep_config` now sets `m1_enemy_hp_growth=1.35` *explicitly* so its controlled wall is independent of the shipped default.
+
+### Verified curves (uniform meta build, paired-seed sim, mean floors cleared)
+
+**`nova=auto` (active play — the tuning target), reading the baked `.tres`:**
+
+| meta level | 0 | 2 | 5 | 8 | 10 |
+|---|---|---|---|---|---|
+| floors cleared | ~1.7–2.1 | ~6.6 | ~9.8 | ~10.9 | ~11.6 |
+| died % | ~95 | ~92 | ~67 | ~58 | ~58 |
+
+Monotonic; **fresh build clears floor 1 (often 2)**; **maxed clears ~12** with deaths frequent (push-to-wall) — and the ~11-floor M3a-only ceiling leaves headroom for the M3b–d power sources (gear/talents/relics). `nova=off` (never-taps lower bound) walls at floor 1 (waves 4→6.5 across L0→L10, monotonic) — Nova is *required* to progress, exactly as the auto-battler design (§3.1) intends.
+
+### Known limitation / future ticket
+
+- **`CombatArena._rng` is unseeded** (cosmetic spawn-ring angles; pre-existing M2 minor). It is the residual variance source in the sim — individual 12–20-run means wobble by ~±0.7 floors even with paired seeds. The curve SHAPE is unambiguous regardless. Seeding it from the run seed would make the sim fully reproducible (worth a small ticket; it's a production-combat behavior change so it deserves its own review).
+- **No auto-Nova in the actual game** — a real player must tap Nova to progress past floor 1. That matches the documented design, but if an "auto-cast actives / true idle clear" mode is ever wanted it's a gameplay feature (M7-ish), not a tuning knob.
+
+### Verification
+
+- Unit suite **250 / 0** (`godot --headless --path . tests/test_runner.tscn`).
+- `integration_meta_loop` / `integration_run_loop` / `integration_combat` / `integration_scene_flow` / `integration_balance_sim` / `integration_balance_sim_core` → all OK. `verify_tres` OK; save round-trip write/read OK.
+- Whole-branch adversarial review (4 dimension reviewers → adversarial verify) — see commit trail.
+
+### How to resume → M3b (gear)
+
+Tuning pass complete. **M3b (gear/affixes: drop → equip → upgrade → salvage + Scrap)** is next — its own spec→plan→build slice (per the M3 decomposition M3a✓ → M3b gear → M3c talents → M3d relics). Build on the tuned config and the now-richer balance sim (use `cfg.* overrides` + `nova=auto` to re-check the curve once gear adds power; expect to nudge `m2_floor_hp_growth` up as new power sources land). Standing manual/device checks unchanged (in-editor F5 visual smoke; on-device APK). Carry the projectile instance-id-reuse guard ticket + the unseeded-arena-RNG ticket into M3b.
