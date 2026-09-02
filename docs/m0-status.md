@@ -14,7 +14,7 @@
 - 3 scenes: `bootstrap.tscn`, `main_menu.tscn`, `run.tscn`. UI built programmatically on `_ready` so the scene files stay minimal.
 - One authored `.tres` per data type under `assets/data/` + `balance_config.tres` under `assets/config/`.
 - Custom minimal test runner (`tests/test_runner.gd` + `.tscn`) with a `TestCase` base + assertion helpers. Five suites: event bus, save migrator, save system, currency wallet, scene router sanity.
-- Docs: this file, `session-notes.md`, `continue-m0-prompt.md`.
+- Docs: this file, `session-notes.md`.
 
 ## Deviations from the original Unity plan
 

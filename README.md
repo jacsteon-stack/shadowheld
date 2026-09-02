@@ -1,121 +1,143 @@
-# Shadowheld (Godot)
+# Shadowheld
 
-Dark-fantasy idle roguelite for Android (iOS to follow). Built in **Godot 4.x**, GDScript. Data-driven via `Resource` classes, Autoload-based event bus and service registry, versioned save system, Firebase Remote Config seam in place (not wired yet). Full design in [shadowheld-framework-and-build-plan.md](shadowheld-framework-and-build-plan.md) — §4 is authoritative.
+A dark-fantasy idle roguelite for Android, built in Godot 4 with GDScript. Data-driven through `Resource` classes, wired together by an autoload event bus, with a versioned save system that refuses to load a schema it cannot migrate.
 
-This repo is the M0 Foundations skeleton: project bootstraps, has the full folder structure, core systems (EventBus, Balance, SaveSystem, CurrencyWallet, SceneRouter) are real and tested, scenes wire Bootstrap → MainMenu → Run and back. No gameplay, no SDKs, no content beyond one example resource per data type.
+This is a work in progress, not a shipped game. Milestones M0 through M3a are on `main`: foundations, combat prototype, roguelite vertical slice, and the meta-progression loop, plus a balance simulator used to tune floor difficulty. There is no store SDK, no monetization, and no art beyond a placeholder icon.
 
-> The earlier Unity version of this project is archived at `../Game-Unity-archive/` for reference only.
+The design document is [`shadowheld-framework-and-build-plan.md`](shadowheld-framework-and-build-plan.md). Section 4 is authoritative over anything else in the repo.
 
----
+## Architecture
 
-## Fedora setup
+Five autoload singletons own all long-lived state. Systems never hold direct references to each other; they talk through typed signals on `EventBus`.
 
-### Install Godot 4
-
-Pick one:
-
-```bash
-# Option A — Fedora repo (usually slightly behind latest)
-sudo dnf install godot
-
-# Option B — Flatpak (sandboxed, latest-stable)
-flatpak install flathub org.godotengine.Godot
-
-# Option C — Direct binary from godotengine.org (latest, simplest for export templates)
-#   Download Godot_v4.x-stable_linux.x86_64.zip
-#   unzip -d ~/.local/opt/godot/
-#   ln -s ~/.local/opt/godot/Godot_v4.x-stable_linux.x86_64 ~/.local/bin/godot
+```mermaid
+flowchart TD
+    Bootstrap[bootstrap.tscn] --> Router
+    subgraph Autoloads
+        EventBus[EventBus<br/>typed signals]
+        Balance[Balance<br/>balance_config.tres]
+        SaveSystem[SaveSystem<br/>gzip JSON, dual slot, migrator]
+        Wallet[CurrencyWallet]
+        Router[SceneRouter<br/>only caller of change_scene_to_file]
+    end
+    Router --> MainMenu[main_menu.tscn]
+    Router --> Run[run.tscn]
+    Router --> Meta[meta_upgrade.tscn]
+    Run --> Arena[combat_arena]
+    Arena --> Hero
+    Arena --> Spawner[wave_spawner + wave_table]
+    Spawner --> Enemy
+    Arena --> Boss
+    Hero --> Projectile
+    Arena -->|enemy_killed| EventBus
+    EventBus --> Wallet
+    EventBus --> Router
+    Wallet --> SaveSystem
+    Run --> Economy[run_economy + run_state]
+    Economy --> Essence[essence_reward]
+    Essence --> MetaUp[meta_upgrades]
+    MetaUp --> SaveSystem
+    Balance --> Arena
+    Balance --> Spawner
 ```
 
-### Install Android build deps
+### Architectural rules
 
-```bash
-sudo dnf install java-17-openjdk-devel android-tools
-```
+These are enforced by review, and breaking them is how the codebase rots.
 
-Then in Godot: **Editor → Manage Export Templates → Download and Install**. Also point Godot at your Android SDK: **Editor → Editor Settings → Export/Android** — set the SDK path (install via Android Studio command-line tools or `sdkmanager`).
+- **No new autoloads without justification.** Autoloads are global state and every one added is a dependency everything can reach.
+- **No direct node references across systems.** Go through `EventBus` signals.
+- **UI never changes scenes.** It emits `scene_transition_requested`. `SceneRouter` is the only code that calls `change_scene_to_file()`.
+- **Save schema changes require three things**: a `SaveMigrator` entry, a bump of `SaveData.CURRENT_SCHEMA_VERSION`, and a migration test. A change with fewer than all three does not merge.
+- **Enums live in one file**, `scripts/core/enums.gd`, referenced as `Enums.CurrencyType.GOLD`.
 
-Debug keystore Godot will auto-generate if you leave the path blank.
+## What is built
 
-### Open the project
+| Area | Contents |
+|---|---|
+| Core | `event_bus`, `balance`, `balance_config`, `enums` |
+| Save | `save_system` (gzip JSON, dual-slot rotation), `save_data`, `save_migrator` |
+| Combat | `combat_math`, `targeting`, `floor_scaling`, `wave_spawner`, `wave_table`, `combat_arena`, `hero`, `enemy`, `enemy_registry`, `projectile`, `damage_number` |
+| Bosses | `boss`, `boss_summon_timer` |
+| Floors | `floor_generator`, `floor_modifiers` |
+| Run loop | `run_controller`, `run_state`, `run_economy` |
+| Cards | `card_pool`, `hero_stat_block` |
+| Meta | `essence_reward`, `meta_upgrades` |
+| Tools | `balance_sim`, a headless simulator for tuning difficulty curves |
+| UI | `combat_hud`, `choice_card_overlay`, `floor_end_overlay`, `meta_upgrade_screen`, `main_menu_controller` |
 
-```bash
-godot --editor --path "$(pwd)"
-```
+Authored enemy data: `swarmer`, `runner`, `brute`, `boss`, plus one example resource per data type.
 
-First open resolves imports for ~30 seconds. Main scene is `scenes/bootstrap.tscn`. Press F5 or click Play — Bootstrap should auto-transition to MainMenu, clicking **Start Run** loads Run, clicking **End Run** returns.
+## Tests
 
----
-
-## Run tests
+43 test files under `tests/`, run by a custom headless runner. Seven are integration suites covering the run loop, combat, scene flow, save round-trip, the meta loop, and the balance simulator.
 
 ```bash
 godot --headless --path "$(pwd)" --quit-after 30 tests/test_runner.tscn
 ```
 
-The test runner logs PASS/FAIL per case and exits non-zero on any failure, so it's CI-friendly as-is.
+The runner prints PASS or FAIL per case and exits non-zero on any failure, so it drops straight into CI with no wrapper.
 
----
+The balance simulator is worth calling out. `scripts/tools/balance_sim.gd` runs the combat model headlessly across seeds and meta levels, and `integration_balance_sim.gd` asserts monotonic depth, that a level-10 run clears more waves than a level-0 run. Tuning numbers by running the simulation beats tuning them by feel.
 
-## Build Android APK
+## Getting started
 
-### Via GUI
-
-**Project → Export → Android → Export Project…** → `builds/android/shadowheld-m0-debug.apk`.
-
-### Via CLI
+Requires **Godot 4.6 or newer**. Development happened on 4.6.2 and 4.6.3, and CI pins 4.6.3. Download it from [godotengine.org](https://godotengine.org/download) or install through your platform's package manager.
 
 ```bash
-godot --headless --path "$(pwd)" \
-  --export-debug "Android" "builds/android/shadowheld-m0-debug.apk"
+git clone https://github.com/<user>/shadowheld.git
+cd shadowheld
+godot --editor --path "$(pwd)"
 ```
 
-Preset `Android` is defined in `export_presets.cfg`.
+First open resolves imports and takes roughly 30 seconds. The main scene is `scenes/bootstrap.tscn`. Press F5. Bootstrap transitions to the main menu, Start Run loads the run scene.
 
-> **M0 status:** The Godot authoring host had no Godot install so the project has never been opened or built. See [docs/m0-status.md](docs/m0-status.md) and [docs/continue-m0-prompt.md](docs/continue-m0-prompt.md).
+### Android build
 
----
+The `android/` folder is generated by **Project → Install Android Build Template** and is gitignored, since it pulls about 200 MB of Godot native libraries and is regenerated per developer. You also need a JDK 17 and the Android SDK, with the SDK path set in **Editor → Editor Settings → Export → Android**.
 
-## Folder structure
-
-```
-/
-  project.godot                Godot project config + autoloads
-  export_presets.cfg           Android export preset
-  icon.svg                     Placeholder app icon
-  /scripts
-    /core                      EventBus, Balance, BalanceConfig, enums
-    /data                      Resource classes + /events/
-    /save                      SaveSystem, SaveData, SaveMigrator
-    /economy                   CurrencyWallet
-    /bootstrap                 SceneRouter, bootstrap node script
-    /ui                        MainMenuController, RunSceneController
-    /gameplay /progression /idle /services   (empty skeletons for M1+)
-  /scenes                      bootstrap.tscn, main_menu.tscn, run.tscn
-  /assets
-    /config/balance_config.tres
-    /data/{enemies,gear,affixes,talents,waves,floors,classes,relics}/
-  /tests                       test_runner.tscn + test_*.gd
-  /docs                        m0-status, session-notes, continue-m0-prompt
+```bash
+godot --headless --path "$(pwd)" --export-debug "Android" builds/android/shadowheld-debug.apk
 ```
 
-### Autoload singletons
+The `Android` preset is defined in `export_presets.cfg`.
 
-Set up in `project.godot` under `[autoload]`:
+## Layout
 
-- **EventBus** — typed signals for every cross-system event (`enemy_killed`, `currency_changed`, `scene_transition_requested`, …).
-- **Balance** — loads `balance_config.tres`; exposes as `Balance.config.*`.
-- **SaveSystem** — loads save on boot, writes on pause / quit / 60s ticker / explicit call.
-- **CurrencyWallet** — subscribes to `enemy_killed`, mutates persisted currency state.
-- **SceneRouter** — subscribes to `scene_transition_requested`, calls `get_tree().change_scene_to_file()`. UI never calls scene transitions directly.
+```
+scripts/
+  core/        EventBus, Balance, enums
+  data/        Resource classes for enemies, gear, affixes, talents, waves, floors, classes, relics
+  save/        SaveSystem, SaveData, SaveMigrator
+  economy/     CurrencyWallet
+  bootstrap/   Bootstrap node, SceneRouter
+  gameplay/    combat, cards, meta, floors, run loop
+  tools/       balance_sim
+  ui/          HUD and overlays
+scenes/        bootstrap, main_menu, run, meta_upgrade
+assets/        balance_config.tres, authored .tres data
+tests/         test_runner + 43 suites
+docs/          milestone status, session notes, plans and design specs
+```
 
-### Architectural rules
+`docs/superpowers/` holds the plan and design spec written before each milestone was built. They are kept because the reasoning is more useful than the diff.
 
-- No new autoloads without a PR justification. Autoloads are global state.
-- No direct Node references across systems. Go through EventBus signals.
-- `SaveData` shape changes require a `SaveMigrator` entry + bump of `SaveData.CURRENT_SCHEMA_VERSION` + a migration test.
-- Enums live in `scripts/core/enums.gd`, referenced as e.g. `Enums.CurrencyType.GOLD`.
+## What this does not do
 
-## Design doc
+Stated plainly, because a portfolio repo that hides its limits is worse than one that names them.
 
-[shadowheld-framework-and-build-plan.md](shadowheld-framework-and-build-plan.md) — systems, architecture, roadmap, open questions. §4 wins over anything else.
+- No monetization, ads, analytics, or store SDK. The Firebase Remote Config seam exists and is not wired.
+- No art. The icon is a placeholder and the UI is built programmatically.
+- Android only in practice. iOS is planned, untested, and unbuilt.
+- Not balanced for a full game. The simulator tunes the floors that exist.
+- `scripts/idle/`, `scripts/progression/`, and `scripts/services/` are reserved directories, still empty.
+
+## How this was built
+
+Developed with AI-assisted engineering, using Claude Code, across April to June 2026. I directed the architecture, set the milestone scope, made the design calls recorded in `docs/superpowers/specs/`, ran the review passes, and tuned balance against simulator output. The commit history reflects that workflow, including the review-driven fix commits.
+
+I mention it because the history shows it and because the workflow is part of what the repo demonstrates.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

@@ -325,7 +325,7 @@ All tuning constants live in a `BalanceConfig` resource (`res://assets/config/ba
 
 1. **Day 1** — Install Godot 4.x (via `sudo dnf install godot` or direct binary from godotengine.org). Install Android SDK + JDK 17 + adb (`sudo dnf install java-17-openjdk-devel android-tools`). Open this project (`OUTPUTS/Game-Godot/`). Git init if not already, push to private repo.
 2. **Day 2** — On-device smoke test: export `bootstrap.tscn` → debug APK → runs on your phone. Do not skip this.
-3. **Day 3–4** — Verify the M0 skeleton (see `docs/continue-m0-prompt.md`). Fix anything that broke during authoring.
+3. **Day 3-4** - Verify the M0 skeleton. Fix anything that broke during authoring.
 4. **Day 5** — Extend `SaveSystem` with a more realistic `SaveData` shape (gear list, talent tree state) and migrate v1 → v2.
 5. **Day 6–7** — Build `CurrencyWallet` integration with a real `LootRoller` stub so `enemy_killed` drops scale with wave number.
 6. **Day 8–10** — Build "combat prototype Room 0": one enemy walks toward a stationary player, player auto-attacks, enemy dies, gold is awarded. Damage numbers pop. Ugly is fine.

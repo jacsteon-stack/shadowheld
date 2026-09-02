@@ -18,7 +18,7 @@ Full M0 skeleton authored in Godot 4.x / GDScript, replacing the Unity 6 / C# ve
 - One authored `.tres` per data type under `assets/data/` + `balance_config.tres` under `assets/config/`.
 - Test runner + 5 suites (event bus, save migrator, save system, currency wallet, scene router sanity). ~35 tests total.
 - `export_presets.cfg` for Android: package `com.shadowheld.game`, ARM64 only, portrait fullscreen.
-- Docs: this file, `m0-status.md`, `continue-m0-prompt.md`.
+- Docs: this file, `m0-status.md`.
 
 ### What did NOT run
 
@@ -78,7 +78,7 @@ tests               test_case, test_runner (scene + script), 5 suites
 
 ### Next time
 
-Open `docs/continue-m0-prompt.md` and feed it to the next agent. It's self-contained — no need to re-read the plan or this session-notes.
+The M0 handoff prompt that lived here was removed before publication. M0 verification is long complete; see the M1, M2, and M3a plans under `docs/superpowers/`.
 
 ### Related — Unity version
 
