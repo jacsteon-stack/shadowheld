@@ -51,6 +51,27 @@ jobs:
         run: |
           ~/godot/godot --headless --path "$PWD" --import || true
 
-      - name: Run test suite
+      - name: Run unit suites
         run: |
           ~/godot/godot --headless --path "$PWD" --quit-after 60 tests/test_runner.tscn
+
+      - name: Verify authored resources
+        run: |
+          timeout 120 ~/godot/godot --headless --path "$PWD" --script tests/verify_tres.gd
+
+      - name: Run integration suites
+        run: |
+          set -euo pipefail
+          run() {
+            echo "::group::$*"
+            timeout 300 ~/godot/godot --headless --path "$PWD" --script "$@"
+            echo "::endgroup::"
+          }
+          run tests/integration_scene_flow.gd
+          run tests/integration_combat.gd
+          run tests/integration_run_loop.gd
+          run tests/integration_meta_loop.gd
+          run tests/integration_balance_sim_core.gd
+          run tests/integration_balance_sim.gd
+          run tests/integration_save_roundtrip.gd -- write
+          run tests/integration_save_roundtrip.gd -- read

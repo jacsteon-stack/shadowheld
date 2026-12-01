@@ -1,5 +1,7 @@
 # Shadowheld
 
+[![CI](https://github.com/jacsteon-stack/shadowheld/actions/workflows/ci.yml/badge.svg)](https://github.com/jacsteon-stack/shadowheld/actions/workflows/ci.yml)
+
 A dark-fantasy idle roguelite for Android, built in Godot 4 with GDScript. Data-driven through `Resource` classes, wired together by an autoload event bus, with a versioned save system that refuses to load a schema it cannot migrate.
 
 This is a work in progress, not a shipped game. Milestones M0 through M3a are on `main`: foundations, combat prototype, roguelite vertical slice, and the meta-progression loop, plus a balance simulator used to tune floor difficulty. There is no store SDK, no monetization, and no art beyond a placeholder icon.
@@ -70,13 +72,25 @@ Authored enemy data: `swarmer`, `runner`, `brute`, `boss`, plus one example reso
 
 ## Tests
 
-43 test files under `tests/`, run by a custom headless runner. Seven are integration suites covering the run loop, combat, scene flow, save round-trip, the meta loop, and the balance simulator.
+Three layers, all run by CI on every push and pull request.
+
+- **34 unit suites, 250 cases**, discovered and run by a custom headless runner (`tests/test_runner.tscn`). It prints PASS or FAIL per case and exits non-zero on any failure.
+- **7 integration suites**, each a standalone `SceneTree` script that drives real systems end to end: scene flow, combat, the full run loop, the meta loop, save round-trip across two processes, and the balance simulator.
+- **Resource verification** (`tests/verify_tres.gd`), which loads every authored `.tres` and checks it resolves to the expected class.
 
 ```bash
+# unit suites
 godot --headless --path "$(pwd)" --quit-after 30 tests/test_runner.tscn
+
+# one integration suite
+godot --headless --path "$(pwd)" --script tests/integration_run_loop.gd
+
+# save round-trip runs in two processes
+godot --headless --path "$(pwd)" --script tests/integration_save_roundtrip.gd -- write
+godot --headless --path "$(pwd)" --script tests/integration_save_roundtrip.gd -- read
 ```
 
-The runner prints PASS or FAIL per case and exits non-zero on any failure, so it drops straight into CI with no wrapper.
+See `.github/workflows/ci.yml` for the full sequence.
 
 The balance simulator is worth calling out. `scripts/tools/balance_sim.gd` runs the combat model headlessly across seeds and meta levels, and `integration_balance_sim.gd` asserts monotonic depth, that a level-10 run clears more waves than a level-0 run. Tuning numbers by running the simulation beats tuning them by feel.
 
@@ -85,7 +99,7 @@ The balance simulator is worth calling out. `scripts/tools/balance_sim.gd` runs 
 Requires **Godot 4.6 or newer**. Development happened on 4.6.2 and 4.6.3, and CI pins 4.6.3. Download it from [godotengine.org](https://godotengine.org/download) or install through your platform's package manager.
 
 ```bash
-git clone https://github.com/<user>/shadowheld.git
+git clone https://github.com/jacsteon-stack/shadowheld.git
 cd shadowheld
 godot --editor --path "$(pwd)"
 ```
@@ -116,7 +130,7 @@ scripts/
   ui/          HUD and overlays
 scenes/        bootstrap, main_menu, run, meta_upgrade
 assets/        balance_config.tres, authored .tres data
-tests/         test_runner + 43 suites
+tests/         test_runner, 34 unit suites, 7 integration suites, verify_tres
 docs/          milestone status, session notes, plans and design specs
 ```
 
