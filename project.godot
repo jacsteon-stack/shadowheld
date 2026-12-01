@@ -9,16 +9,16 @@ config_version=5
 [application]
 
 config/name="Shadowheld"
-config/description="Dark-fantasy idle roguelite — Android first."
-config/version="0.1.0-m0"
+config/description="Dark-fantasy idle roguelite, Android first."
+config/version="0.3.0-m3a"
 run/main_scene="res://scenes/bootstrap.tscn"
-config/features=PackedStringArray("4.3", "GL Compatibility")
+config/features=PackedStringArray("4.6", "GL Compatibility")
 config/icon="res://icon.svg"
 boot_splash/show_image=false
 
 [autoload]
 
-; Ordering matters — later autoloads can resolve earlier ones during _ready.
+; Ordering matters: later autoloads can resolve earlier ones during _ready.
 EventBus="*res://scripts/core/event_bus.gd"
 Balance="*res://scripts/core/balance.gd"
 SaveSystem="*res://scripts/save/save_system.gd"
